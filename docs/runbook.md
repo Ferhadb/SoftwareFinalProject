@@ -8,7 +8,7 @@ Service: SpendSmart on Render. Health check: `GET /health` returns `200 {"status
 
 **External (UptimeRobot).** Free account at uptimerobot.com, then:
 1. **Add New Monitor** -> type **HTTP(s)**.
-2. URL: `https://<service>.onrender.com/health`, interval **5 minutes**.
+2. URL: `https://spendsmart-ls03.onrender.com/health`, interval **5 minutes**.
 3. Alert contacts: the whole team's emails.
 
 The 5 minute ping also keeps the free Render instance from sleeping.
@@ -21,7 +21,7 @@ The 5 minute ping also keeps the free Render instance from sleeping.
 | 2. Diagnose | Render **Logs**: find the first error. Render **Events**: which deploy came just before it? |
 | 3. Decide | If the latest deploy caused it, roll back (do not debug in production). |
 | 4. Roll back | Render -> service -> **Events** -> pick the last good deploy -> **Rollback**. |
-| 5. Verify | `curl https://<service>.onrender.com/health` returns 200 and `db: ok`; log in and add an expense. Note the **time recovered**. |
+| 5. Verify | `curl https://spendsmart-ls03.onrender.com/health` returns 200 and `db: ok`; log in and add an expense. Note the **time recovered**. |
 | 6. Fix forward | `git revert <bad-sha>` on a branch, open a PR, get a review, merge. Auto-deploy ships the fix. |
 | 7. Record | Add a row to the table below. |
 
