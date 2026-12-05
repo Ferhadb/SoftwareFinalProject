@@ -9,7 +9,7 @@ Render builds the repo's `Dockerfile` and redeploys on every push to `main` (Aut
    - Web service `spendsmart` (Docker, free plan, health check `/health`, auto-deploy on)
    - Postgres `spendsmart-db` (free plan)
 3. Click **Apply**. The first build takes a few minutes.
-4. Open `https://spendsmart.onrender.com/health`. Expect `{"status":"ok","db":"ok",...}`.
+4. Open `https://spendsmart-ls03.onrender.com/health` (our live URL; Render adds a suffix if the name is taken). Expect `{"status":"ok","db":"ok",...}`.
 
 ### Without the Blueprint (manual)
 
@@ -28,7 +28,7 @@ Render builds the repo's `Dockerfile` and redeploys on every push to `main` (Aut
 ## Verify
 
 ```bash
-curl -s https://spendsmart.onrender.com/health
+curl -s https://spendsmart-ls03.onrender.com/health
 ```
 
 Then open the site, register, add `Starbucks 6.50`, and check the **Logs** tab for the request lines.

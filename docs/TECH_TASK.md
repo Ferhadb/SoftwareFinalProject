@@ -699,7 +699,7 @@ main -> CD: build Docker image -> push to GHCR (:latest, :sha) -> Render auto-de
 ### 10.3 Monitoring (Farhad, PW#8 and LC12 "continuous monitoring")
 
 - **Internal:** structured logs visible in Render Logs. Every request logs `method path status duration_ms`. Budget alerts and categorizer decisions log at INFO/WARNING.
-- **External:** UptimeRobot HTTP(s) monitor on `https://<service>.onrender.com/health`, interval 5 min, email alert to the whole team. It also keeps the free Render instance from sleeping for long.
+- **External:** UptimeRobot HTTP(s) monitor on `https://spendsmart-ls03.onrender.com/health`, interval 5 min, email alert to the whole team. It also keeps the free Render instance from sleeping for long.
 - **Health definition:** `/health` returns 200 only if the app is up **and** the DB answers.
 
 ### 10.4 Rollback runbook (`docs/runbook.md`, Farhad)
