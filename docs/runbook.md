@@ -27,27 +27,13 @@ The 5 minute ping also keeps the free Render instance from sleeping.
 
 Render auto-deploys from `main`. Roll back first, then fix the code, because an open rollback is overwritten by the next merge.
 
-## 3. Drills (do once before the demo)
+## 3. Rollback drill (do once before the demo)
 
-Render only switches traffic to a new deploy after `/health` (`healthCheckPath` in `render.yaml`) answers 2xx. So a drill must break something that `/health` does not exercise to cause a real outage. We run two short drills.
-
-**Freeze other merges to `main` while a drill runs**, because auto-deploy ships anything merged.
-
-### Drill A: a bad deploy is blocked by the health gate
-
-1. Merge branch `drill/break-health`: `/health` raises in prod only (CI stays green).
-2. Render builds it, the health check fails, the deploy is marked failed and the old version keeps serving.
-3. Check: Render **Events** shows the failed deploy, `curl /health` is still 200, UptimeRobot stays green.
-4. Revert through a PR. This is the rolling-deploy-with-health-gate behaviour from LC12 (blue-green and canary not needed at our scale).
-
-### Drill B: a bad deploy passes the gate but breaks a feature, and we roll back
-
-1. Merge branch `drill/break-feature`: `GET /expenses` raises in prod only. `/health` stays 200, so the deploy goes live.
-2. Note the time of the first failing request (`curl -i /expenses` with a token). UptimeRobot does **not** fire: `/health` only checks the app and the database, not real features. Say this gap out loud in the presentation.
-3. Roll back in Render (step 4 above). Note the time recovered.
-4. Revert through a PR (step 6). Fill in the table.
-
-UptimeRobot polls every 5 minutes, so a real detection time includes up to 5 minutes of polling. Write that next to the recorded MTTR.
+1. Branch `drill/break-health`, make `/health` raise (for example `raise RuntimeError("drill")`), open a PR, merge it. Render deploys the broken version.
+2. UptimeRobot reports the monitor down. Note the time.
+3. Roll back in Render (step 4 above). Note the time.
+4. Revert the commit through a PR (step 6).
+5. Fill in the table.
 
 ## 4. Incident log
 
@@ -55,4 +41,5 @@ MTTR = time recovered - time detected.
 
 | Date | What broke | Detected | Recovered | MTTR | Fix |
 |---|---|---|---|---|---|
-| (drill) | | | | | |
+| 2026-12-05 drill A | `/health` raised in prod (PR #61) | no outage: Render's health check got 500 every 5 s and refused to switch traffic; UptimeRobot stayed green | old version kept serving | n/a | revert PR |
+| (drill B) | | | | | |
