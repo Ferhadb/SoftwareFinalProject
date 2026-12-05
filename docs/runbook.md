@@ -42,4 +42,4 @@ MTTR = time recovered - time detected.
 | Date | What broke | Detected | Recovered | MTTR | Fix |
 |---|---|---|---|---|---|
 | 2026-12-05 drill A | `/health` raised in prod (PR #61) | no outage: Render's health check got 500 every 5 s and refused to switch traffic; UptimeRobot stayed green | old version kept serving | n/a | revert PR |
-| (drill B) | | | | | |
+| 2026-12-05 drill B | `GET /expenses` raised in prod (PR #63); `/health` stayed 200 | first failing request 17:19:07 UTC (merge 17:18:29). UptimeRobot did not fire: `/health` does not exercise features | 17:22:31 UTC (Render rollback to the #62 deploy; first healthy check after it) | about 3.5 min from first failure (upper bound; add up to 5 min if relying on UptimeRobot polling) | revert PR |
