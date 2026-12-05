@@ -41,4 +41,5 @@ MTTR = time recovered - time detected.
 
 | Date | What broke | Detected | Recovered | MTTR | Fix |
 |---|---|---|---|---|---|
-| (drill) | | | | | |
+| 2026-12-05 drill A | `/health` raised in prod (PR #61) | no outage: Render's health check got 500 every 5 s and refused to switch traffic; UptimeRobot stayed green | old version kept serving | n/a | revert PR |
+| (drill B) | | | | | |
