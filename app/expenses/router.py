@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.auth.security import get_current_user
+from app.core.config import get_settings
 from app.expenses.schemas import (
     ExpenseCreateRequest,
     ExpenseResponse,
@@ -50,6 +51,8 @@ def list_expenses(
     month: MonthFilter = None,
     category: Category | None = None,
 ) -> list[Expense]:
+    if get_settings().app_env == "prod":
+        raise RuntimeError("rollback drill B")  # DRILL ONLY: revert after the drill
     return service.list(current_user.id, month, category)
 
 
