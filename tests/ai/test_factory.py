@@ -4,6 +4,7 @@ import pytest
 
 from app.ai import factory
 from app.ai.factory import ChainCategorizer, build_categorizer, get_categorizer
+from app.ai.ml import MLCategorizer
 from app.ai.rules import RulesCategorizer
 from app.core.monads import Maybe
 from app.models import Category
@@ -24,10 +25,14 @@ def test_build_rules():
     assert isinstance(build_categorizer("rules"), RulesCategorizer)
 
 
-def test_build_chain_starts_with_rules():
+def test_build_ml():
+    assert isinstance(build_categorizer("ml"), MLCategorizer)
+
+
+def test_build_chain_is_rules_then_ml():
     chain = build_categorizer("chain")
     assert isinstance(chain, ChainCategorizer)
-    assert isinstance(chain.strategies[0], RulesCategorizer)
+    assert [type(s) for s in chain.strategies] == [RulesCategorizer, MLCategorizer]
 
 
 def test_unknown_kind_raises():
@@ -35,10 +40,17 @@ def test_unknown_kind_raises():
         build_categorizer("magic")
 
 
-@pytest.mark.parametrize("kind", ["ml", "llm"])
-def test_ml_and_llm_not_ready_yet(kind):
+def test_llm_not_ready_yet():
     with pytest.raises(NotImplementedError):
-        build_categorizer(kind)
+        build_categorizer("llm")
+
+
+def test_chain_falls_back_to_ml_when_rules_miss():
+    # No rule keyword in "OBA MARKET 12", but the seed CSV has OBA rows.
+    chain = build_categorizer("chain")
+    assert chain.categorize_with_source("OBA MARKET 12") == Maybe.of(
+        (Category.FOOD, "ml")
+    )
 
 
 def test_chain_returns_first_match_and_stops():

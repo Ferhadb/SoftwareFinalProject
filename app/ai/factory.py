@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 from app.ai.base import CategorizerStrategy
+from app.ai.ml import MLCategorizer
 from app.ai.rules import RulesCategorizer
 from app.core.config import get_settings
 from app.core.monads import Maybe
@@ -55,11 +56,11 @@ def _not_ready(kind: str) -> Callable[[], CategorizerStrategy]:
     return build
 
 
-# Each kind maps to a function that builds it. ML and LLM are added in #17, #18.
+# LLM is added in #18.
 _BUILDERS: dict[str, Callable[[], CategorizerStrategy]] = {
     "rules": RulesCategorizer,
-    "chain": lambda: ChainCategorizer([RulesCategorizer()]),
-    "ml": _not_ready("ml"),
+    "ml": MLCategorizer,
+    "chain": lambda: ChainCategorizer([RulesCategorizer(), MLCategorizer()]),
     "llm": _not_ready("llm"),
 }
 
