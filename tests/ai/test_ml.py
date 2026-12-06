@@ -4,7 +4,7 @@ import time
 import pytest
 
 from app.ai import ml
-from app.ai.ml import MLCategorizer, load_seed
+from app.ai.ml import MLCategorizer, build_pipeline, load_seed, normalize
 from app.core.monads import Maybe
 from app.models import Category
 
@@ -81,6 +81,18 @@ def test_threshold_can_be_changed():
     assert MLCategorizer(ROWS, min_confidence=1.01).categorize("Bravo").is_nothing()
 
 
+def test_normalize_lowercases_and_drops_numbers():
+    assert normalize("BRAVO 28 MALL").split() == ["bravo", "mall"]
+    assert normalize("PHARMACY 8A16").split() == ["pharmacy", "a"]
+
+
+def test_numbers_do_not_change_the_probabilities():
+    model = build_pipeline()
+    model.fit([d for d, _ in ROWS], [c.value for _, c in ROWS])
+    with_numbers, without_numbers = model.predict_proba(["ZARA 28 MALL", "ZARA MALL"])
+    assert list(with_numbers) == list(without_numbers)
+
+
 def test_does_not_train_when_created(builds):
     MLCategorizer(ROWS)
     assert builds == []
@@ -121,7 +133,8 @@ def test_simultaneous_first_calls_train_once(monkeypatch):
 
 
 def test_default_trains_on_the_seed_csv():
-    # rows copied from data/seed_expenses.csv. the model has seen them, so it must be confident about them.
+    # Rows copied from data/seed_expenses.csv: the model has seen them,
+    # so it must be confident about them.
     categorizer = MLCategorizer()
     assert categorizer.categorize("Zeytun Pharmacy") == Maybe.of(Category.HEALTH)
     assert categorizer.categorize("NETFLIX.COM") == Maybe.of(Category.SUBSCRIPTIONS)

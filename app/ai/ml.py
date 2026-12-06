@@ -1,6 +1,7 @@
-"""ML categorizer: TF-IDF + Logistic Regression trained on the seed CSV (#17)"""
+"""ML categorizer: TF-IDF + Logistic Regression trained on the seed CSV (#17)."""
 
 import csv
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from threading import Lock
@@ -22,10 +23,20 @@ def load_seed(path: Path = SEED_CSV) -> list[tuple[str, Category]]:
         ]
 
 
+def normalize(text: str) -> str:
+    """Lowercase and drop numbers before the model sees the text.
+    Numbers in descriptions are branches, store codes and addresses
+    ("BRAVO 28 MALL", "PHARMACY 7673"), not categories. "28" appears mostly in
+    Food rows, so a kept number would pull "ZARA 28 MALL" towards Food. The
+    stored description keeps its numbers; only the model ignores them.
+    """
+    return re.sub(r"\d+", " ", text.lower())
+
+
 def build_pipeline():
     """An untrained TF-IDF + Logistic Regression pipeline.
     scikit-learn is imported here, not at the top of the file: the import takes
-    a few seconds, and only the first ML prediction should pay for it
+    a few seconds, and only the first ML prediction should pay for it.
     """
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.linear_model import LogisticRegression
@@ -34,8 +45,14 @@ def build_pipeline():
     return make_pipeline(
         # Pieces of 2-5 letters inside each word, so "PHARMACY 7673" shares
         # features with "Zeytun Pharmacy" even though the full text is new.
-        TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True),
-        # Food has three times more rows than most categories; "balanced" stops the model from leaning towards Food just because it is common.
+        TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(2, 5),
+            sublinear_tf=True,
+            preprocessor=normalize,
+        ),
+        # Food has three times more rows than most categories; "balanced"
+        # stops the model from leaning towards Food just because it is common.
         LogisticRegression(C=10.0, class_weight="balanced", max_iter=1000),
     )
 
