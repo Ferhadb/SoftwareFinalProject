@@ -4,6 +4,7 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 from threading import Lock
+
 from app.core.monads import Maybe
 from app.models import Category
 
@@ -12,10 +13,14 @@ MIN_CONFIDENCE = 0.5
 
 TrainingRows = Sequence[tuple[str, Category]]
 
+
 def load_seed(path: Path = SEED_CSV) -> list[tuple[str, Category]]:
     """Read (description, category) pairs from a CSV with those two columns."""
     with path.open(newline="", encoding="utf-8") as f:
-        return [(row["description"], Category(row["category"])) for row in csv.DictReader(f)]
+        return [
+            (row["description"], Category(row["category"])) for row in csv.DictReader(f)
+        ]
+
 
 def build_pipeline():
     """An untrained TF-IDF + Logistic Regression pipeline.
@@ -30,8 +35,7 @@ def build_pipeline():
         # Pieces of 2-5 letters inside each word, so "PHARMACY 7673" shares
         # features with "Zeytun Pharmacy" even though the full text is new.
         TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True),
-        # Food has three times more rows than most categories; "balanced"
-        # stops the model from leaning towards Food just because it is common.
+        # Food has three times more rows than most categories; "balanced" stops the model from leaning towards Food just because it is common.
         LogisticRegression(C=10.0, class_weight="balanced", max_iter=1000),
     )
 
