@@ -1,200 +1,225 @@
 # ML categorizer: evaluation
 
-How well `MLCategorizer` (`app/ai/ml.py`, issue #17) does on
-`data/seed_expenses.csv`, why the settings are what they are, and whether more
-data would help. All numbers come from:
+How well `MLCategorizer` (`app/ai/ml.py`, issue #17) does, why the settings are
+what they are, and what the extra public training data changed. All numbers
+come from:
 
 ```bash
-uv run python -m scripts.evaluate_ml            
-uv run python -m scripts.evaluate_ml --unknown
+uv run python -m scripts.evaluate_ml            # about five minutes
+uv run python -m scripts.evaluate_ml --unknown  # also lists local rows with no known word
 ```
 
 The script uses a fixed random seed, so it prints the same numbers every run.
 
 ## Summary
 
-- When the model answers, it is right **89%** of the time (rules: 93%).
-- It answers for **35%** of descriptions from merchants it has never seen; the
-  rest go to the next strategy in the chain.
-- Plain accuracy (always taking its best guess) is **58.5%** on unseen merchants
-  and **64.0%** on a random split. The TECH_TASK aim of 85% is not reached; the
-  reasons are below.
-- More data of the same kind helps less and less. Generic and international
-  data could add up to about 14 points at best; local shop names need local
-  data, the LLM (#18) or users' corrections.
+- The model trains on **417 local expenses** (`data/seed_expenses.csv`) plus
+  **9,599 public US bank-statement rows** (`data/external_expenses.csv`, see
+  `data/README.md`).
+- On local merchants it has never seen, it answers for **41%** of descriptions
+  and is right **85%** of the time when it does. The rest go to the next
+  strategy in the chain.
+- Plain accuracy (always taking its best guess) on unseen local merchants is
+  **60.4%** (58.5% before the external data); on unseen US merchants it is
+  **82.9%**.
+- The TECH_TASK aim of 85% plain accuracy is not reached on local data. Half of
+  the local rows are shop names that say nothing about their category; that
+  needs local examples or world knowledge (the LLM, #18), not a better model.
 
 ## The model
 
 | Part | Setting | Why |
 |---|---|---|
+| Training data | local rows + external rows, same weight | the external rows teach common words and international merchants |
 | Text cleanup | lowercase, numbers removed | numbers are branches and store codes, not categories |
-| Features | TF-IDF on character pieces of 2–5 letters inside words | "PHARMACY 7673" shares pieces with "Zeytun Pharmacy"; whole words do 9 points worse |
-| Classifier | logistic regression, `C=10`, `class_weight="balanced"` | Food has three times more rows than most categories |
-| Threshold | top probability below 0.5 gives Nothing | the chain moves on to the next strategy |
-| Training | on first use, then kept in memory | about 1 s for the import and 0.15 s for training |
+| Features | TF-IDF on character pieces of 2–5 letters inside words | "PHARMACY 7673" shares pieces with "Zeytun Pharmacy"; whole words do worse |
+| Classifier | logistic regression, `C=10`, `class_weight="balanced"` | keeps large categories from winning just because they are large |
+| Threshold | top probability below **0.7** gives Nothing | at 0.5 the model is right only 76% of the time on local rows |
+| Training | on first use, then kept in memory | about 1 s for the import and 3.4 s for training |
 
 ## How it is measured
 
-5-fold cross-validation: the rows are cut into five parts, and each part is the
-test set once (an 80/20 split, five times). Every row is predicted exactly once
-by a model that never saw it.
+There are two test sets:
 
-- **Random:** rows are shuffled; each part keeps each category's share.
-- **By merchant:** all rows of one merchant stay in the same part, so test
-  merchants are always new to the model. The merchant is the first word
-  without numbers (`BRAVO 28 MALL` → `bravo`), which gives 336 merchants for
-  417 rows. Only 47 merchants have more than one row.
+- **Local:** the 417 seed rows from Baku card statements, 336 merchants. This
+  is what the app's users spend on, so it decides every setting.
+- **US:** the 9,599 external rows, 548 merchants.
 
-With 417 rows, one row is 0.24 points, so differences under about 2 points are
-noise.
+Every number comes from 5-fold cross-validation: each file is cut into five
+parts, and each part is the test set once (an 80/20 split, five times). In each
+round the model trains on the four other parts of **both** files, so every row
+is predicted exactly once by a model that never saw it.
+
+- **By merchant:** all rows of one merchant stay in the same part, so the test
+  merchants are new to the model. The merchant is the first word without
+  numbers (`BRAVO 28 MALL` → `bravo`). This is the number to trust.
+- **Random:** rows are shuffled. On the US rows this gives 99.6%, because the
+  same synthetic merchant lands in training and test; it measures memory, not
+  learning.
+
+With 417 local rows, one row is 0.24 points, so differences under about 2
+points are noise.
 
 ## Results
 
-| Split | Accuracy | Macro-F1 | Answers at 0.5 | Right when it answers |
-|---|---|---|---|---|
-| Random | 64.0% | 61.2% | 42.9% | 88.8% |
-| By merchant | 58.5% | 55.7% | 35.0% | 89.0% |
+| Training data | Split | Local accuracy | Local macro-F1 | Local answered at 0.7 | Local right when answered | US accuracy |
+|---|---|---|---|---|---|---|
+| local only (before) | random | 64.0% | 61.2% | 24.2% | 94.1% | – |
+| local only (before) | by merchant | 58.5% | 55.7% | 19.4% | 93.8% | – |
+| **local + external** | random | 62.1% | 60.4% | 43.6% | 91.2% | 99.6% |
+| **local + external** | **by merchant** | **60.4%** | **59.0%** | **41.0%** | **84.8%** | **82.9%** |
 
-Macro-F1 averages the F1 score of the eight categories equally, so Food (121 of
-417 rows) cannot hide weak categories.
+Macro-F1 averages the eight categories equally, so Food (121 of 417 local rows)
+cannot hide weak categories.
 
-### Why not 85%
+On local merchants, the external data adds 2 points of accuracy and 3 points of
+macro-F1, and at the same threshold the model answers twice as often. It also
+makes the model useful outside Baku: 82.9% on US merchants it never saw.
 
-The 85% aim assumed descriptions that repeat their wording. The seed data is
-mostly real card-statement names: 336 merchants in 417 rows. Half of the rows
-(206) share no whole word with the rows the model trained on (`Karting`,
-`SARINA`, `Apar`, `Midjourney`). Those names say nothing about their category
-unless you already know the place. On the rows that do share a word the model
-is 75.8% accurate; on the rest, 40.8%. The random split barely helps, because
-even a random split mostly tests merchants seen only once.
+### Why not 85% on local data
 
-### Confusion matrix (by merchant, best guess)
+Half of the local rows are names: `SARINA`, `Apar`, `Leziz Dad`, `Alchemist`.
+Nothing in the letters says shop or restaurant. The external data helps where
+the words are common (`fitness`, `rent`, `airlines`), and it raised the number
+of local rows that share a word with the training data from 211 to 262. On
+those, the model is 74.8% accurate; on the 155 that still share none, 36.1%.
+Tuning does not change this: every setting in the tables below lands within a
+couple of points.
+
+### Confusion matrix (local rows, by merchant, best guess)
 
 | true \ predicted | Food | Transport | Subscriptions | Shopping | Bills | Health | Entertainment | Other |
 |---|---|---|---|---|---|---|---|---|
-| **Food** | 89 | 6 | 4 | 8 | 1 | 2 | 4 | 7 |
-| **Transport** | 9 | 19 | 4 | 1 | 2 | 0 | 4 | 1 |
-| **Subscriptions** | 9 | 3 | 16 | 2 | 1 | 2 | 2 | 5 |
-| **Shopping** | 18 | 3 | 1 | 25 | 4 | 0 | 2 | 3 |
-| **Bills** | 0 | 0 | 0 | 0 | 37 | 0 | 1 | 2 |
-| **Health** | 3 | 0 | 3 | 4 | 1 | 21 | 1 | 7 |
-| **Entertainment** | 5 | 1 | 6 | 4 | 1 | 0 | 21 | 2 |
-| **Other** | 5 | 2 | 3 | 5 | 2 | 6 | 1 | 16 |
+| **Food** | 87 | 3 | 1 | 16 | 4 | 1 | 2 | 7 |
+| **Transport** | 6 | 22 | 1 | 3 | 2 | 0 | 3 | 3 |
+| **Subscriptions** | 0 | 5 | 28 | 1 | 0 | 1 | 3 | 2 |
+| **Shopping** | 19 | 4 | 1 | 18 | 3 | 3 | 1 | 7 |
+| **Bills** | 1 | 2 | 2 | 1 | 31 | 0 | 0 | 3 |
+| **Health** | 6 | 0 | 2 | 2 | 3 | 24 | 1 | 2 |
+| **Entertainment** | 5 | 3 | 4 | 1 | 2 | 0 | 25 | 0 |
+| **Other** | 7 | 0 | 3 | 4 | 4 | 2 | 3 | 17 |
 
-Bills is the strongest (37 of 40): "bill", "payment", "internet" and the
-`Azer…` utilities repeat. The largest mix-up is Shopping taken for Food (18):
-both are mostly shop names.
+Subscriptions gained the most from the external data (16 → 28 of 40 correct):
+`Spotify`, `Adobe`, `Apple.com/bill` appear there in many forms. Shopping and
+Food are still confused with each other (35 rows), because both are mostly
+local shop names.
 
 ## Choices, with the numbers behind them
 
-### Numbers in descriptions (by merchant)
+### Weight of the external rows (by merchant)
 
-| Variant | Accuracy | Macro-F1 |
-|---|---|---|
-| Numbers removed (used) | 58.5% | 55.7% |
-| Numbers kept | 58.5% | 55.9% |
-| Numbers replaced by `0` | 58.5% | 55.9% |
-| Whole words instead of character pieces | 49.4% | 46.8% |
+| Weight | Threshold | Local accuracy | Local answered | Local right when answered | US accuracy | US answered | US right when answered |
+|---|---|---|---|---|---|---|---|
+| **1** | 0.5 | 60.4% | 62.4% | 75.8% | 82.9% | 79.9% | 90.5% |
+| **1** | **0.7** | **60.4%** | **41.0%** | **84.8%** | **82.9%** | **61.0%** | **93.6%** |
+| 0.3 | 0.7 | 62.1% | 34.3% | 91.6% | 81.2% | 43.5% | 92.0% |
+| 0.03 | 0.7 | 63.1% | 21.3% | 93.3% | 65.0% | 17.4% | 91.7% |
 
-Removing numbers changes nothing measurable. It is kept because "28" (28 May
-metro, 28 Mall) appears in 16 rows, 14 of them Food, and with numbers kept the
-model takes `ZARA 28 MALL` for Food. The description saved in the database
-keeps its numbers; only the model ignores them, so analytics can still tell
-branches apart.
-
-### C (by merchant)
-
-| C | Answers at 0.5 | Right when it answers |
-|---|---|---|
-| 1 | 5.0% | 100.0% |
-| 3 | 18.7% | 93.6% |
-| **10** | **35.0%** | **89.0%** |
-| 30 | 49.9% | 77.9% |
-| 100 | 60.4% | 71.8% |
-
-A larger `C` fits the training rows more closely: the model becomes sure of
-itself more often, and wrong more often. `C=10` answers a third of the rows at
-nearly the rules' precision.
+A low weight (each external row counting as a fraction of a local one) gives
+the best local accuracy, but it throws away most of what the external rows
+teach: US accuracy falls to 65%. The app is not limited to local merchants, so
+the external rows count the same as local ones. The cost is about 3 points of
+local accuracy compared with weight 0.03.
 
 ### Threshold (by merchant)
 
-| Threshold | ML answers | Right when it answers | Chain accuracy (rules → ML → Other) |
+| Threshold | Local answered | Local right when answered | Chain accuracy (local) | US answered | US right when answered |
+|---|---|---|---|---|---|
+| 0.5 | 62.4% | 75.8% | 58.0% | 79.9% | 90.5% |
+| 0.6 | 51.3% | 81.8% | 55.6% | 71.4% | 92.0% |
+| **0.7** | **41.0%** | **84.8%** | **53.5%** | **61.0%** | **93.6%** |
+| 0.8 | 29.7% | 88.7% | 49.6% | 48.3% | 94.5% |
+
+With the external rows the model is more sure of itself, so 0.5 (the TECH_TASK
+value) lets through too many wrong local answers. A wrong ML answer stops the
+chain before the LLM (#18) can do better, so the threshold goes up to 0.7. A
+lower threshold raises today's chain accuracy only because ML then guesses
+where the chain would otherwise save `Other`.
+
+### Using only the external data (all local rows as test)
+
+| Training data | Local accuracy | Local macro-F1 | Local right when answered (0.7) |
 |---|---|---|---|
-| 0.0 | 100.0% | 58.5% | 64.7% |
-| 0.3 | 71.0% | 68.9% | 59.0% |
-| 0.4 | 50.1% | 78.5% | 53.5% |
-| **0.5** | **35.0%** | **89.0%** | **50.4%** |
-| 0.6 | 27.1% | 91.2% | 47.2% |
-| 0.7 | 19.4% | 93.8% | 43.6% |
+| external only | 46.8% | 46.2% | 77.1% |
+| local + external (by merchant) | 60.4% | 59.0% | 84.8% |
 
-A lower threshold raises today's chain accuracy only because ML then guesses
-where the chain would otherwise save `Other`. ML is not the last step: the LLM
-(#18) comes after it and knows what "Karting" or "Midjourney" is. At 0.5, ML
-answers only when it is nearly as reliable as the rules and passes the rest on.
+Without the local rows the model has never seen a Baku brand and guesses with
+confidence: `Wolt` → Shopping, `Yango` → Entertainment, `Azercell` →
+Subscriptions. Both files are needed.
 
-### Rules, ML and the chain on the same rows (by merchant, threshold 0.5)
+### Text features and numbers (by merchant)
+
+| Variant (local + external) | Local accuracy | Local macro-F1 | US accuracy |
+|---|---|---|---|
+| Characters, numbers removed (used) | 60.4% | 59.0% | 82.9% |
+| Characters, numbers kept | 60.2% | 58.8% | 82.9% |
+| Characters, numbers replaced by `0` | 60.0% | 58.2% | 83.6% |
+| Whole words instead of characters | 56.8% | 55.3% | 81.7% |
+
+Removing numbers changes nothing measurable. It is kept because "28" (28 May
+metro, 28 Mall) appears in 16 local rows, 14 of them Food, and with numbers kept
+the local-only model took `ZARA 28 MALL` for Food. The description saved in the
+database keeps its numbers; only the model ignores them.
+
+### C (by merchant)
+
+| C | Local accuracy | Local answered at 0.7 | Local right when answered |
+|---|---|---|---|
+| 3 | 59.5% | 25.4% | 88.7% |
+| **10** | **60.4%** | **41.0%** | **84.8%** |
+| 30 | 60.7% | 51.3% | 81.3% |
+| 100 | 61.2% | 60.4% | 76.2% |
+
+A larger `C` fits the training rows more closely: the model is sure of itself
+more often, and wrong more often. Accuracy barely moves.
+
+### Rules, ML and the chain (local rows, by merchant, threshold 0.7)
 
 | Categorizer | Answers | Right when it answers |
 |---|---|---|
 | Rules | 28.5% | 93.3% |
-| ML | 35.0% | 89.0% |
-| Chain: rules → ML → Other | 100% | 50.4% |
+| ML | 41.0% | 84.8% |
+| Chain: rules → ML → Other | 100% | 53.5% |
 
-In the chain, rules decide 119 rows, ML 83 and the fallback 215. The rules'
-keywords were written with the whole CSV in view, so their score is
-optimistic; ML is always tested on rows it never saw.
+In the chain, rules decide 119 rows, ML 113 and the fallback 185 (before the
+external data: 119, 83, 215). The rules' keywords were written with the local
+CSV in view, so their score is optimistic.
 
-## Would more data help?
+## Would more local data help?
 
-### More of the same kind
+The learning curve keeps all external rows and trains on a share of the local
+training merchants (two repeats each):
 
-The learning curve trains on a share of each training part (whole merchants at
-a time, five repeats) and tests on the full test part.
-
-| Training data | Rows | Accuracy | Macro-F1 | Answers | Right when it answers |
+| Local training data | Local rows | Local accuracy | Local macro-F1 | Local answered at 0.7 | Local right when answered |
 |---|---|---|---|---|---|
-| 25% | 82 | 41.0% | 36.7% | 14.0% | 85.5% |
-| 50% | 166 | 51.5% | 48.5% | 24.0% | 88.8% |
-| 75% | 250 | 55.8% | 53.1% | 31.5% | 87.1% |
-| 100% | 334 | 58.5% | 55.7% | 35.0% | 89.0% |
+| 25% | ~83 | 53.4% | 52.0% | 34.3% | 78.7% |
+| 50% | ~167 | 57.3% | 55.9% | 35.5% | 79.0% |
+| 75% | ~250 | 58.2% | 56.7% | 37.4% | 82.7% |
+| 100% | ~334 | 60.4% | 59.0% | 41.0% | 84.8% |
 
-Accuracy still rises, but each doubling adds less (+10.5 points from 82 to 166
-rows, +7.0 from 166 to 334). Continuing that trend, about 670 rows of the same
-kind would reach roughly 62–64%: helpful, but far from 85%.
+Yes: even with 9,599 external rows, every extra share of local rows still adds
+accuracy. Labelling more local expenses is the most direct way to improve the
+model. For names no training set will contain, the LLM step (#18) brings general
+knowledge of merchants.
 
-### More diverse data (public datasets)
+## Costs
 
-Extra data only helps a row if it teaches the model that row's words. The 206
-rows with no known word were sorted by hand (the full lists come from
-`--unknown`):
+| | Local only (before) | Local + external |
+|---|---|---|
+| Training, once per app start | 0.15 s | 3.4 s |
+| First ML expense after a restart | ~1.2 s | ~4.4 s (import + training) |
+| Peak memory with `CATEGORIZER=chain` | ~172 MB | ~250 MB (Render free: 512 MB) |
+| One prediction | ~0.5 ms | ~1.2 ms |
+| `external_expenses.csv` | – | 374 KB |
 
-| Kind of row | Rows | Example | Accuracy now | Rules catch | Left for ML |
-|---|---|---|---|---|---|
-| Ordinary category words | 73 | Karting, Dentist, Car wash, Haircut | 32.9% | 19 | 54 |
-| International brands | 66 | Spotify, KFC, Carrefour, Midjourney | 31.8% | 14 | 52 |
-| Local or rare names | 67 | SARINA, Apar, Leziz Dad, Aztelekom | 58.2% | 8 | 59 |
-
-- **Ordinary words and international brands** are what public transaction
-  datasets contain. If such data taught the model all of them, and those rows
-  then scored like rows with a known word (75.8%), ML accuracy would rise from
-  58.5% to about **73%**. That is a ceiling: if the new data covered half of
-  those words, the gain would be about half, giving roughly **66%**.
-- **Local names** stay out of reach of foreign data. They score better than
-  expected (58%) because character pieces link `Aztelekom` to `Azercell`, but
-  new local shops can only come from local rows, the LLM, or users'
-  corrections.
-
-**Conclusion:** public data is worth adding after the feature freeze, mapped
-onto the eight categories, licence checked, and with the local rows kept as a
-separate test set (see "Later" in `docs/ai-analytics.md`). It cannot reach 85%
-on its own. The LLM step (#18) and learning from users' corrections cover what
-it cannot.
+The first ML expense after a restart waits for training; training the model at
+startup is a follow-up.
 
 ## Limits of this evaluation
 
 - The merchant key is the first word, so `MC DONALDS` and `MCDONALDS` count as
   two merchants. A few rows may still share a merchant across parts, which
   would make the by-merchant score slightly optimistic.
-- The sorting of unknown-word rows into the three kinds is a judgement call;
-  the lists are printed so it can be checked.
-- 417 rows is small: treat differences under about 2 points as noise.
+- The US rows are synthetic: merchant lists and statement templates with random
+  numbers. Real US statements would score lower than 82.9%.
+- 417 local rows is small: treat differences under about 2 points as noise.

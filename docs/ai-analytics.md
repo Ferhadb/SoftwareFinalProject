@@ -49,11 +49,12 @@ left when nothing matches.
 Rules look at the store, not the item, so "Bravo umbrella" becomes Food. The
 user can correct it by choosing the category, which is saved as `manual`.
 
-**ML.** TF-IDF + Logistic Regression trained on `data/seed_expenses.csv` the
-first time it is used, then kept in memory. Returns Nothing when the top
-probability is below 0.5. Accuracy and the confusion matrix go in `docs/ml.md`,
-measured twice: on a normal 80/20 split, and on merchants the model never saw in
-training, which shows whether it learned the words or just memorized the names.
+**ML.** TF-IDF + Logistic Regression trained on `data/seed_expenses.csv` (local
+expenses) and `data/external_expenses.csv` (public US bank-statement data, see
+`data/README.md`) the first time it is used, then kept in memory. Returns
+Nothing when the top probability is below 0.7. Accuracy and the confusion matrix
+are in `docs/ml.md`, measured on merchants the model never saw in training,
+which shows whether it learned the words or just memorized the names.
 
 **LLM.** The prompt asks for exactly one of the eight category names. The reply
 is trimmed and matched against `Category`. Anything else, a timeout or a missing
@@ -123,10 +124,11 @@ categories stay fixed; anything new goes under one of them, or under Other.
 - **User-created subcategories** under the same eight, in a per-user table. A
   general model can't know them, so they would be filled from the user's own
   corrections or by the LLM given the user's list.
-- **A larger training set** from public transaction datasets, merged with the
-  seed CSV through a download script rather than committed to the repo. Their
-  labels have to be mapped onto the eight categories and their licenses
-  checked. Local Azerbaijani rows stay a separate test set, so the score still
-  shows how the model handles local spending.
+- **More local training rows.** The public US data is in (`data/README.md`),
+  but `docs/ml.md` shows that local rows still raise accuracy most: Baku shop
+  names can only be learned from local examples.
+- **Sentence embeddings** instead of character n-grams would know what words
+  mean ("Karting" is entertainment), but need PyTorch, which does not fit the
+  image size limit or Render's free tier.
 - **Learning from manual corrections**, per user: if one user always moves
   "Bolt" to Transport, their next Bolt expense gets Transport automatically.
