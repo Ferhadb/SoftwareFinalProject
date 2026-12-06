@@ -41,7 +41,7 @@ def merchant_key(description: str) -> str:
     return words[0] if words else description.lower()
 
 
-# text preprocessing variants 
+# text preprocessing variants
 
 
 def keep_numbers(text: str) -> str:
@@ -80,6 +80,7 @@ VARIANTS: dict[str, Callable[[], Pipeline]] = {
 
 
 # cross-validation
+
 
 def folds(kind: str, texts, labels):
     if kind == "random":
@@ -133,7 +134,8 @@ def chain_accuracy(predictions, texts, labels, threshold=MIN_CONFIDENCE):
     return accuracy_score(labels, final), decided_by
 
 
-# would more data help? 
+# would more data help?
+
 
 def learning_curve(texts, labels, fraction, repeats=5):
     """Train on a share of each training fold's merchants, test on the full fold.
@@ -175,7 +177,8 @@ def known_word(texts, labels) -> list[bool]:
     return known
 
 
-# report 
+# report
+
 
 def pct(x: float) -> str:
     return f"{100 * x:.1f}%"
