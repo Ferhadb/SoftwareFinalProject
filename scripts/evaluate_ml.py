@@ -16,7 +16,9 @@ cutting:
   in the same part, so the test merchants are ones the model never saw
 """
 
+import random
 import re
+import sys
 from collections.abc import Callable
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -25,11 +27,11 @@ from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from sklearn.pipeline import Pipeline, make_pipeline
 
-from app.ai.ml import MIN_CONFIDENCE, build_pipeline, load_seed
+from app.ai.ml import MIN_CONFIDENCE, build_pipeline, load_seed, normalize
 from app.ai.rules import RulesCategorizer
 from app.models import Category
 
-SEED = 11
+SEED = 42
 FOLDS = 5
 
 
@@ -39,12 +41,11 @@ def merchant_key(description: str) -> str:
     return words[0] if words else description.lower()
 
 
+# text preprocessing variants 
+
+
 def keep_numbers(text: str) -> str:
     return text.lower()
-
-
-def drop_numbers(text: str) -> str:
-    return re.sub(r"\d+", " ", text.lower())
 
 
 def numbers_as_placeholder(text: str) -> str:
@@ -71,16 +72,14 @@ def word_model() -> Pipeline:
 
 
 VARIANTS: dict[str, Callable[[], Pipeline]] = {
-    "production (app/ai/ml.py)": build_pipeline,
-    "words 1-2": word_model,
+    "production: chars, numbers removed": build_pipeline,
     "chars, numbers kept": lambda: char_model(keep_numbers),
-    "chars, numbers removed": lambda: char_model(drop_numbers),
     "chars, numbers -> 0": lambda: char_model(numbers_as_placeholder),
+    "words 1-2": word_model,
 }
 
 
-# cross-validation 
-
+# cross-validation
 
 def folds(kind: str, texts, labels):
     if kind == "random":
@@ -134,6 +133,48 @@ def chain_accuracy(predictions, texts, labels, threshold=MIN_CONFIDENCE):
     return accuracy_score(labels, final), decided_by
 
 
+# would more data help? 
+
+def learning_curve(texts, labels, fraction, repeats=5):
+    """Train on a share of each training fold's merchants, test on the full fold.
+
+    If the scores still climb from 75% to 100% of the data, more data of the
+    same kind would help; if they have levelled off, it would not.
+    """
+    groups = [merchant_key(t) for t in texts]
+    rng = random.Random(SEED)
+    runs, sizes = [], []
+    for _ in range(repeats if fraction < 1 else 1):
+        predictions = [None] * len(texts)
+        for train, test in folds("by merchant", texts, labels):
+            merchants = sorted({groups[i] for i in train})
+            keep = set(rng.sample(merchants, round(len(merchants) * fraction)))
+            subset = [i for i in train if groups[i] in keep]
+            sizes.append(len(subset))
+            model = build_pipeline()
+            model.fit([texts[i] for i in subset], [labels[i] for i in subset])
+            for row, p in zip(test, model.predict_proba([texts[i] for i in test])):
+                best = p.argmax()
+                predictions[row] = (model.classes_[best], float(p[best]))
+        runs.append(scores(predictions, labels))
+    average = {key: sum(r[key] for r in runs) / len(runs) for key in runs[0]}
+    return round(sum(sizes) / len(sizes)), average
+
+
+def words_of(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]{3,}", normalize(text)))
+
+
+def known_word(texts, labels) -> list[bool]:
+    """For each row: does it share a whole word (3+ letters) with its training rows?"""
+    known = [False] * len(texts)
+    for train, test in folds("by merchant", texts, labels):
+        vocabulary = set().union(*(words_of(texts[i]) for i in train))
+        for i in test:
+            known[i] = bool(words_of(texts[i]) & vocabulary)
+    return known
+
+
 # report 
 
 def pct(x: float) -> str:
@@ -162,7 +203,20 @@ def main() -> None:
                 f"| {pct(s['coverage'])} | {pct(s['accuracy_answered'])} |"
             )
 
-    production = "production (app/ai/ml.py)"
+    print("\n## C, the regularization strength (production features, by merchant)\n")
+    print("| C | Accuracy | Macro-F1 | Answered at 0.5 | Right when answered |")
+    print("|---|---|---|---|---|")
+    for c in (1, 3, 10, 30, 100):
+        p = predict_out_of_fold(
+            lambda c=c: char_model(normalize, c), "by merchant", texts, labels
+        )
+        s = scores(p, labels)
+        print(
+            f"| {c} | {pct(s['accuracy'])} | {pct(s['macro_f1'])} "
+            f"| {pct(s['coverage'])} | {pct(s['accuracy_answered'])} |"
+        )
+
+    production = "production: chars, numbers removed"
     print("\n## Threshold (production model, by merchant)\n")
     print("| Threshold | Answered | Right when answered | Chain accuracy |")
     print("|---|---|---|---|")
@@ -205,6 +259,38 @@ def main() -> None:
     print("|---" * (len(order) + 1) + "|")
     for name, line in zip(order, matrix, strict=True):
         print(f"| **{name}** | " + " | ".join(str(n) for n in line) + " |")
+
+    print("\n## Learning curve (production model, by merchant)\n")
+    print(
+        "| Training data | Rows | Accuracy | Macro-F1 | Answered | Right when answered |"
+    )
+    print("|---|---|---|---|---|---|")
+    for fraction in (0.25, 0.5, 0.75, 1.0):
+        size, s = learning_curve(texts, labels, fraction)
+        print(
+            f"| {pct(fraction)} | {size} | {pct(s['accuracy'])} | {pct(s['macro_f1'])} "
+            f"| {pct(s['coverage'])} | {pct(s['accuracy_answered'])} |"
+        )
+
+    print("\n## Rows that share a word with the training data (by merchant)\n")
+    known = known_word(texts, labels)
+    print("| Row shares a word? | Rows | Accuracy | Answered | Right when answered |")
+    print("|---|---|---|---|---|")
+    for value, label in ((True, "yes"), (False, "no")):
+        rows_ = [i for i in range(len(texts)) if known[i] == value]
+        s = scores([predictions[i] for i in rows_], [labels[i] for i in rows_])
+        print(
+            f"| {label} | {len(rows_)} | {pct(s['accuracy'])} | {pct(s['coverage'])} "
+            f"| {pct(s['accuracy_answered'])} |"
+        )
+
+    if "--unknown" in sys.argv:
+        print("\n## Rows with no known word\n")
+        for i in range(len(texts)):
+            if not known[i]:
+                guess, p = predictions[i]
+                mark = "ok" if guess == labels[i] else "wrong"
+                print(f"- {texts[i]} ({labels[i]}; guessed {guess} {p:.2f}, {mark})")
 
 
 if __name__ == "__main__":
