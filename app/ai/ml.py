@@ -1,4 +1,8 @@
-"""ML categorizer: TF-IDF + Logistic Regression trained on the seed CSV (#17)."""
+"""ML categorizer: TF-IDF + Logistic Regression (#17).
+
+Trained on data/seed_expenses.csv (local expenses) together with
+data/external_expenses.csv (public US bank-statement data, see data/README.md).
+"""
 
 import csv
 import re
@@ -9,8 +13,19 @@ from threading import Lock
 from app.core.monads import Maybe
 from app.models import Category
 
-SEED_CSV = Path(__file__).resolve().parents[2] / "data" / "seed_expenses.csv"
-MIN_CONFIDENCE = 0.5
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+SEED_CSV = DATA_DIR / "seed_expenses.csv"
+EXTERNAL_CSV = DATA_DIR / "external_expenses.csv"
+
+# How much one external row counts compared with one local row. At 0.3 the
+# public data still teaches international merchants and common words, but no
+# longer drowns out the 417 local rows (docs/ml.md, "Weight of the external rows").
+EXTERNAL_WEIGHT = 0.3
+
+# Below this top probability the model returns Nothing and the chain moves on.
+# 0.6, not 0.5: at 0.5 the model is right only 83% of the time on local
+# expenses it never saw, at 0.6 88% (docs/ml.md, "Threshold").
+MIN_CONFIDENCE = 0.6
 
 TrainingRows = Sequence[tuple[str, Category]]
 
@@ -21,6 +36,13 @@ def load_seed(path: Path = SEED_CSV) -> list[tuple[str, Category]]:
         return [
             (row["description"], Category(row["category"])) for row in csv.DictReader(f)
         ]
+
+
+def load_training_data() -> tuple[list[tuple[str, Category]], list[float]]:
+    """The default training rows and the weight of each: 1 local, 0.3 external."""
+    local, external = load_seed(SEED_CSV), load_seed(EXTERNAL_CSV)
+    weights = [1.0] * len(local) + [EXTERNAL_WEIGHT] * len(external)
+    return local + external, weights
 
 
 def normalize(text: str) -> str:
@@ -65,7 +87,7 @@ class MLCategorizer:
         rows: TrainingRows | None = None,
         min_confidence: float = MIN_CONFIDENCE,
     ) -> None:
-        # rows=None means the seed CSV, read only when the model is first needed.
+        # rows=None means both CSV files, read only when the model is first needed.
         # Tests pass a few rows of their own, so they train in milliseconds.
         self._rows = rows
         self._min_confidence = min_confidence
@@ -83,11 +105,14 @@ class MLCategorizer:
         return self._model
 
     def _train(self):
-        rows = self._rows if self._rows is not None else load_seed()
+        if self._rows is not None:
+            rows, weights = list(self._rows), None  # every row counts the same
+        else:
+            rows, weights = load_training_data()
         descriptions = [description for description, _ in rows]
         labels = [category.value for _, category in rows]
         model = build_pipeline()
-        model.fit(descriptions, labels)
+        model.fit(descriptions, labels, logisticregression__sample_weight=weights)
         return model
 
     def categorize(self, description: str) -> Maybe[Category]:
