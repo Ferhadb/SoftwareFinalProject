@@ -1,10 +1,20 @@
 import threading
 import time
+from typing import ClassVar
 
 import pytest
 
 from app.ai import ml
-from app.ai.ml import MLCategorizer, build_pipeline, load_seed, normalize
+from app.ai.ml import (
+    EXTERNAL_CSV,
+    EXTERNAL_WEIGHT,
+    SEED_CSV,
+    MLCategorizer,
+    build_pipeline,
+    load_seed,
+    load_training_data,
+    normalize,
+)
 from app.core.monads import Maybe
 from app.models import Category
 
@@ -132,13 +142,70 @@ def test_simultaneous_first_calls_train_once(monkeypatch):
     assert len(calls) == 1
 
 
-def test_default_trains_on_the_seed_csv():
+@pytest.fixture(scope="module")
+def default_categorizer():
+    # Trains on both CSV files on first use (a few seconds), shared by the tests below.
+    return MLCategorizer()
+
+
+def test_default_model_knows_the_seed_rows(default_categorizer):
     # Rows copied from data/seed_expenses.csv: the model has seen them,
     # so it must be confident about them.
-    categorizer = MLCategorizer()
-    assert categorizer.categorize("Zeytun Pharmacy") == Maybe.of(Category.HEALTH)
-    assert categorizer.categorize("NETFLIX.COM") == Maybe.of(Category.SUBSCRIPTIONS)
-    assert categorizer.categorize("Bolt") == Maybe.of(Category.TRANSPORT)
+    assert default_categorizer.categorize("Zeytun Pharmacy") == Maybe.of(
+        Category.HEALTH
+    )
+    assert default_categorizer.categorize("NETFLIX.COM") == Maybe.of(
+        Category.SUBSCRIPTIONS
+    )
+    assert default_categorizer.categorize("Bolt") == Maybe.of(Category.TRANSPORT)
+
+
+def test_default_model_knows_the_external_rows(default_categorizer):
+    # US merchants that appear only in data/external_expenses.csv.
+    assert default_categorizer.categorize("PLANET FITNESS") == Maybe.of(Category.HEALTH)
+    assert default_categorizer.categorize("GREYSTAR RENT PAYMENT") == Maybe.of(
+        Category.BILLS
+    )
+
+
+def test_training_data_is_seed_plus_external_with_less_weight():
+    seed, external = load_seed(SEED_CSV), load_seed(EXTERNAL_CSV)
+    rows, weights = load_training_data()
+    assert rows == seed + external
+    assert weights == [1.0] * len(seed) + [EXTERNAL_WEIGHT] * len(external)
+
+
+class RecordingPipeline:
+    """Stands in for the scikit-learn pipeline and remembers how it was fitted."""
+
+    fitted_with: ClassVar[dict] = {}
+
+    def fit(self, descriptions, labels, **options):
+        RecordingPipeline.fitted_with = {"rows": len(descriptions), **options}
+        return self
+
+
+def test_default_model_trains_with_the_weights(monkeypatch):
+    monkeypatch.setattr(ml, "build_pipeline", RecordingPipeline)
+    monkeypatch.setattr(
+        ml,
+        "load_training_data",
+        lambda: (
+            [("Bravo", Category.FOOD), ("CON EDISON", Category.BILLS)],
+            [1.0, 0.3],
+        ),
+    )
+    MLCategorizer()._get_model()
+    assert RecordingPipeline.fitted_with["logisticregression__sample_weight"] == [
+        1.0,
+        0.3,
+    ]
+
+
+def test_own_rows_all_count_the_same(monkeypatch):
+    monkeypatch.setattr(ml, "build_pipeline", RecordingPipeline)
+    MLCategorizer(ROWS)._get_model()
+    assert RecordingPipeline.fitted_with["logisticregression__sample_weight"] is None
 
 
 def test_load_seed_reads_categories(tmp_path):
