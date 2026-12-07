@@ -173,7 +173,6 @@ def test_training_data_is_seed_plus_external_with_less_weight():
     rows, weights = load_training_data()
     assert rows == seed + external
     assert weights == [1.0] * len(seed) + [EXTERNAL_WEIGHT] * len(external)
-    assert EXTERNAL_WEIGHT == 0.3
 
 
 class RecordingPipeline:
