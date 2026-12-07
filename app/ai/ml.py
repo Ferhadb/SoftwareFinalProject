@@ -104,6 +104,10 @@ class MLCategorizer:
                     self._model = self._train()
         return self._model
 
+    def warm_up(self) -> None:
+        """Train now instead of on the first prediction (called at app startup)."""
+        self._get_model()
+
     def _train(self):
         if self._rows is not None:
             rows, weights = list(self._rows), None  # every row counts the same
