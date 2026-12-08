@@ -70,3 +70,48 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/Ferhadb/SoftwareFinalProject
             org.opencontainers.image.revision=${{ github.sha }}
+
+  deploy:
+    name: Deploy to Render
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+
+    steps:
+      - name: Trigger Render deploy
+        id: hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK_URL" ]]; then
+            echo "Skipping Render deploy and smoke check because RENDER_DEPLOY_HOOK_URL is unset."
+            exit 0
+          fi
+
+          curl -fsS --max-time 30 -o /dev/null -X POST \
+            --url-query "ref=$GITHUB_SHA" "$RENDER_DEPLOY_HOOK_URL"
+          echo "triggered=true" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke check deployed commit
+        if: steps.hook.outputs.triggered == 'true'
+        env:
+          RENDER_HEALTH_URL: https://spendsmart-ls03.onrender.com/health
+        run: |
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+          deadline=$((SECONDS + 300))
+          expected=$'200\n'"$GITHUB_SHA"
+
+          while (( SECONDS < deadline )); do
+            if status_and_commit=$(curl -sS --max-time 10 -o "$body" \
+                 -w '%{http_code}\n%header{x-deploy-commit}' "$RENDER_HEALTH_URL") &&
+               [[ "$status_and_commit" == "$expected" ]] &&
+               jq -e '.db == "ok"' "$body" >/dev/null; then
+              echo "Render is serving $GITHUB_SHA and the database is healthy."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "::error::Render did not serve commit $GITHUB_SHA with HTTP 200 and db=ok within five minutes."
+          exit 1
