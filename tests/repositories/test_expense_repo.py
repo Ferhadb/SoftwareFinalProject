@@ -42,7 +42,9 @@ def test_total_for_month(db, make_user, make_expense):
     make_expense(u, "5.25", "y", Category.FOOD, date(2026, 11, 30))
     make_expense(u, 99, "z", Category.FOOD, date(2026, 12, 1))  # next month
     make_expense(u, 99, "w", Category.BILLS, date(2026, 11, 5))  # other category
-    assert ExpenseRepository(db).total_for_month(u.id, Category.FOOD, "2026-11") == Decimal("15.35")
+    assert ExpenseRepository(db).total_for_month(
+        u.id, Category.FOOD, "2026-11"
+    ) == Decimal("15.35")
 
 
 def test_count_for_month_counts_only_that_user_and_month(db, make_user, make_expense):
