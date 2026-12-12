@@ -26,6 +26,9 @@ from scripts.prepare_external_data import map_category
         ("Personal Care", "PLANET FITNESS #349", Category.HEALTH),
         ("Personal Care", "SEPHORA", Category.SHOPPING),
         ("Personal Care", "GREAT CLIPS", Category.OTHER),
+        ("Personal Care", "BATH & BODY WORKS", Category.SHOPPING),
+        ("Personal Care", "Hand & Stone.com", Category.OTHER),
+        ("Personal Care", "FANTASTIC SAMS", Category.OTHER),
         # Housing is split: hardware stores, repair services, rent and loans
         ("Housing", "HOME DEPOT #9258", Category.SHOPPING),
         ("Housing", "ROTO-ROOTER", Category.OTHER),
@@ -43,6 +46,12 @@ def test_drops_rows_that_are_not_expenses(source):
 
 def test_drops_split_rows_that_match_no_rule():
     assert map_category("Travel", "SOMETHING UNKNOWN") is None
+
+
+@pytest.mark.parametrize("description", ["HANDYMAN PRO", "STONEWALL SPA", "BATHHOUSE"])
+def test_personal_care_rules_need_the_whole_merchant_name(description):
+    # Parts of a name ("hand", "stone", "bath") must not be enough.
+    assert map_category("Personal Care", description) is None
 
 
 SOURCE_CATEGORIES = sorted(
