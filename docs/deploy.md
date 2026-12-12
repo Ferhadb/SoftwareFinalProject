@@ -35,7 +35,7 @@ If the secret is missing, the workflow skips the hook and smoke check with a mes
 
 ## Verify
 
-After merging to `main`, open the CD run and confirm the checks, GHCR publish, and Render deploy jobs pass. The smoke check waits about five minutes for `/health` to return HTTP 200 with `"db":"ok"` and an `X-Deploy-Commit` header matching the run's commit. Confirm the same commit is live in the Render dashboard.
+After merging to `main`, open the CD run and confirm the checks, GHCR publish, and Render deploy jobs pass. The smoke check waits about ten minutes for `/health` to return HTTP 200 with `"db":"ok"` and an `X-Deploy-Commit` header matching the run's commit. Confirm the same commit is live in the Render dashboard.
 
 To inspect the health response manually, including the commit header, run
 

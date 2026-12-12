@@ -75,7 +75,7 @@ jobs:
     name: Deploy to Render
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 12
 
     steps:
       - name: Trigger Render deploy
@@ -99,7 +99,7 @@ jobs:
         run: |
           body=$(mktemp)
           trap 'rm -f "$body"' EXIT
-          deadline=$((SECONDS + 300))
+          deadline=$((SECONDS + 600))
           expected=$'200\n'"$GITHUB_SHA"
 
           while (( SECONDS < deadline )); do
@@ -113,5 +113,5 @@ jobs:
             sleep 5
           done
 
-          echo "::error::Render did not serve commit $GITHUB_SHA with HTTP 200 and db=ok within five minutes."
+          echo "::error::Render did not serve commit $GITHUB_SHA with HTTP 200 and db=ok within ten minutes."
           exit 1
