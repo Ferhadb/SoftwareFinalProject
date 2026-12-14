@@ -56,6 +56,16 @@ class ExpenseRepository(Repository[Expense]):
         )
         return _money(total)
 
+    def count_for_month(self, user_id: int, month: str) -> int:
+        start, end = month_bounds(month)
+        return self.db.scalar(
+            select(func.count(Expense.id)).where(
+                Expense.user_id == user_id,
+                Expense.occurred_on >= start,
+                Expense.occurred_on < end,
+            )
+        )
+
     def totals_by_category(self, user_id: int, month: str) -> dict[Category, Decimal]:
         start, end = month_bounds(month)
         rows = self.db.execute(

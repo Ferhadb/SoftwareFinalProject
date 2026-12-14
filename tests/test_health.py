@@ -10,6 +10,11 @@ def test_health_ok(client):
     assert r.json() == {"status": "ok", "db": "ok", "version": "0.1.0"}
 
 
+def test_health_reports_deployed_commit(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    assert client.get("/health").headers["X-Deploy-Commit"] == "abc123"
+
+
 def test_health_degraded_when_db_down(client):
     class BrokenDb:
         def execute(self, *_):

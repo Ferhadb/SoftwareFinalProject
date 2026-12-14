@@ -108,6 +108,14 @@ def test_does_not_train_when_created(builds):
     assert builds == []
 
 
+def test_warm_up_trains_so_the_first_prediction_does_not(builds):
+    categorizer = MLCategorizer(ROWS)
+    categorizer.warm_up()
+    assert len(builds) == 1
+    categorizer.categorize("Bravo")
+    assert len(builds) == 1
+
+
 def test_trains_once_and_reuses_the_model(builds):
     categorizer = MLCategorizer(ROWS)
     categorizer.categorize("Bravo")

@@ -47,6 +47,17 @@ def test_total_for_month(db, make_user, make_expense):
     ) == Decimal("15.35")
 
 
+def test_count_for_month_counts_only_that_user_and_month(db, make_user, make_expense):
+    u, other = make_user(), make_user("other@example.com")
+    make_expense(u, 10, "x", Category.FOOD, date(2026, 11, 1))
+    make_expense(u, 5, "y", Category.BILLS, date(2026, 11, 30))
+    make_expense(u, 3, "z", Category.FOOD, date(2026, 12, 1))  # next month
+    make_expense(other, 7, "w", Category.FOOD, date(2026, 11, 5))  # other user
+    repo = ExpenseRepository(db)
+    assert repo.count_for_month(u.id, "2026-11") == 2
+    assert repo.count_for_month(u.id, "2026-10") == 0
+
+
 def test_totals_by_category(db, make_user, make_expense):
     u = make_user()
     make_expense(u, 10, "x", Category.FOOD, date(2026, 11, 1))

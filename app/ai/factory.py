@@ -1,5 +1,8 @@
 """Factory that builds the categorizer chosen by the CATEGORIZER setting."""
 
+import logging
+import threading
+import time
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 
@@ -9,6 +12,8 @@ from app.ai.rules import RulesCategorizer
 from app.core.config import get_settings
 from app.core.monads import Maybe
 from app.models import Category
+
+log = logging.getLogger(__name__)
 
 
 class ChainCategorizer:
@@ -80,3 +85,61 @@ def get_categorizer() -> CategorizerStrategy:
     Tests that change CATEGORIZER must call get_categorizer.cache_clear().
     """
     return build_categorizer(get_settings().categorizer)
+
+
+def warm_up(categorizer: CategorizerStrategy) -> list[str]:
+    """Train every strategy that needs training, without categorizing anything.
+
+    Returns the names of the strategies it trained. It never calls
+    categorize(), so it can't send a request to the LLM.
+    """
+    if isinstance(categorizer, ChainCategorizer):
+        strategies = categorizer.strategies
+    else:
+        strategies = [categorizer]
+    trained = []
+    for strategy in strategies:
+        prepare = getattr(strategy, "warm_up", None)  # only ML has it today
+        if prepare is not None:
+            prepare()
+            trained.append(strategy.name)
+    return trained
+
+
+def warm_up_in_background() -> threading.Thread | None:
+    """At app startup: train the configured categorizer in a background thread.
+
+    The categorizer is built here, before the app takes requests, so requests
+    and the warm-up use the same instance (two threads calling an lru_cache
+    function at once can build it twice). Only the training runs in the thread,
+    so startup and the /health check don't wait for it. A failure is logged and
+    the model then trains on first use, as before.
+    """
+    try:
+        categorizer = get_categorizer()
+    except Exception:
+        log.warning("categorizer could not be built for warm-up", exc_info=True)
+        return None
+    thread = threading.Thread(
+        target=_warm_up_and_log,
+        args=(categorizer,),
+        name="categorizer-warm-up",
+        daemon=True,  # never keeps the process alive on shutdown
+    )
+    thread.start()
+    return thread
+
+
+def _warm_up_and_log(categorizer: CategorizerStrategy) -> None:
+    started = time.perf_counter()
+    try:
+        trained = warm_up(categorizer)
+    except Exception:
+        log.warning("categorizer warm-up failed; it trains on first use", exc_info=True)
+        return
+    if trained:
+        log.info(
+            "categorizer warm-up: %s ready in %.1f s",
+            ", ".join(trained),
+            time.perf_counter() - started,
+        )

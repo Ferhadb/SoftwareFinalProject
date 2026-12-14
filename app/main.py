@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 import app.models
 from app import health
+from app.ai.factory import warm_up_in_background
 from app.analytics.router import router as analytics_router
 from app.auth.router import router as auth_router
 from app.budgets.router import alerts_router
@@ -20,6 +21,7 @@ from app.web.router import router as web_router
 async def lifespan(_: FastAPI):
     setup_logging(get_settings().log_level)
     Base.metadata.create_all(engine)
+    warm_up_in_background()  # trains ML in a thread; startup doesn't wait for it
     yield
 
 
