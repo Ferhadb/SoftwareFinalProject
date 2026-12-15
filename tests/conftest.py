@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -11,17 +13,29 @@ from app.main import app
 
 @pytest.fixture
 def db():
-    """Fresh in-memory SQLite per test."""
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    session = sessionmaker(bind=engine, autoflush=False)()
-    yield session
-    session.close()
-    engine.dispose()
+    """Create a clean schema on the selected test database."""
+    test_database_url = os.getenv("TEST_DATABASE_URL")
+    if test_database_url:
+        engine = create_engine(test_database_url)
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+
+    try:
+        if test_database_url:
+            Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+        try:
+            with sessionmaker(bind=engine, autoflush=False)() as session:
+                yield session
+        finally:
+            if test_database_url:
+                Base.metadata.drop_all(engine)
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture

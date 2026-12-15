@@ -22,7 +22,8 @@ to list available commands.
 |---|---|
 | `make install` | Install dependencies with uv |
 | `make run` | Start the development server |
-| `make test` | Run tests with coverage; require at least 60% |
+| `make test` | Run tests with coverage on in-memory SQLite by default |
+| `make test-pg` | Run the same tests and coverage threshold against PostgreSQL 16 |
 | `make lint` | Check application and test code with Ruff |
 | `make format` | Format application and test code |
 | `make check` | Run lint, formatting checks, and tests |
@@ -36,6 +37,17 @@ to list available commands.
 Docker commands require Docker to be running.
 `make docker-run` also requires a local `.env` file.
 Compose commands require `docker-compose.yml`.
+
+`make test-pg` starts the database in the separate `spendsmart-test` Compose
+project and connects over `127.0.0.1:5433`. To stop it, run
+
+```bash
+docker compose -p spendsmart-test --env-file .env.example \
+  -f docker-compose.yml -f docker-compose.test.yml down
+```
+
+Use only a disposable database if you set `TEST_DATABASE_URL` yourself. The test
+fixture drops and recreates the application's tables for each test.
 
 ## Team
 
