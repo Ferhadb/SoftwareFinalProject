@@ -4,6 +4,20 @@ Expense tracker with AI categorization, budgets and analytics. Type `Uber 12.40`
 
 Built for UE606 Software Engineering (UFAZ). Stack: **Python 3.12, FastAPI, uv, pytest, Docker, GitHub Actions, GHCR, Render**.
 
+**Live demo:** https://spendsmart-ls03.onrender.com (API docs at `/docs`, health at `/health`). The free Render instance may take a few seconds to wake up.
+
+| Sign in | Dashboard |
+|---|---|
+| ![Login page](docs/img/login.png) | ![Dashboard](docs/img/dashboard.png) |
+
+## Features
+
+- Type `Uber 12.40` and get the amount, merchant and category filled in.
+- Categorizers: keyword rules, an ML model (TF-IDF + logistic regression), or a chain of both. Set with `CATEGORIZER` (`rules`, `ml`, `chain`). You can always correct a category by hand.
+- Monthly budget per category, with a status of `ok`, `warning` (80%) or `exceeded` (100%) and one alert per level per month.
+- Dashboard with the month total, split by category, a 6 month trend, budgets and alerts.
+- Every query is scoped to the signed-in user.
+
 ## Run
 
 ```bash
@@ -11,6 +25,34 @@ uv sync                              # install deps
 uv run uvicorn app.main:app --reload # http://localhost:8000/docs
 uv run pytest                        # tests
 uv run ruff check .                  # lint
+```
+
+Then open http://localhost:8000, create an account and add an expense. Copy `.env.example` to `.env` to change settings; without one the app uses a local SQLite file.
+
+With Docker (app plus PostgreSQL): `cp .env.example .env && make up`, then open http://localhost:8000.
+
+## API
+
+All routes except `/health` and `/auth/*` need `Authorization: Bearer <token>` from `POST /auth/login`. Full details are in Swagger at `/docs`.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| Expenses | `POST /expenses` (free text or fields), `GET /expenses?month=&category=`, `GET/PATCH/DELETE /expenses/{id}` |
+| Budgets | `GET /budgets`, `PUT/DELETE /budgets/{category}`, `GET /budgets/status?month=`, `GET /alerts` |
+| Analytics | `GET /analytics/summary`, `/by-category`, `/trend`, `/top-merchants` |
+
+## Project layout
+
+```
+app/
+  auth/ expenses/ budgets/ analytics/   router -> service -> repository per feature
+  ai/            categorizers (rules, ml) and the factory
+  core/          settings, DB, monads, event bus, logging
+  repositories/  data access, every query scoped by user
+  web/           dashboard and login pages
+tests/           unit, API and end-to-end tests (tests/test_e2e.py)
+docs/            requirements, UML, AI and analytics notes, deploy, runbook
 ```
 
 ## Commands
@@ -48,6 +90,10 @@ docker compose -p spendsmart-test --env-file .env.example \
 
 Use only a disposable database if you set `TEST_DATABASE_URL` yourself. The test
 fixture drops and recreates the application's tables for each test.
+
+## Docs
+
+[Requirements](docs/requirements.md) · [UML](docs/UMLs.md) · [AI and analytics](docs/ai-analytics.md) · [ML results](docs/ml.md) · [Deploy](docs/deploy.md) · [Monitoring and rollback runbook](docs/runbook.md) · [Technical task](docs/TECH_TASK.md)
 
 ## Team
 
@@ -92,9 +138,9 @@ fixture drops and recreates the application's tables for each test.
 
 | Pattern | Used for |
 |---|---|
-| Strategy | Swappable categorizers: rules, ML, LLM |
+| Strategy | Swappable categorizers: rules, ML (LLM planned) |
 | Factory | Builds the configured categorizer |
-| Adapter | Wraps the external LLM provider |
+| Adapter | Wraps the external LLM provider (planned) |
 | Observer | Budget exceeded notifies alert handlers |
 | Singleton | App settings |
 | Maybe monad | Categorizer returns a category or nothing, with no crashes |
