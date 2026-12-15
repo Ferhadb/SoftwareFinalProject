@@ -95,13 +95,11 @@ moves on, and an LLM outage never stops an expense from being saved.
 the name of the strategy that matched. When a single strategy is configured,
 its `name` is the source.
 
-### Proposed: a `fallback` source
+### The `fallback` source
 
-When every strategy returns Nothing, the expense is saved as `Other`. Saving
-that as `rules` would be wrong, because no rule matched. Proposal: add
-`fallback` to `CategorySource`. It is Farhad's model, and on an existing
-Postgres database the column needs widening (`FALLBACK` is longer than
-`MANUAL`), so this needs his approval before #12 uses it.
+When every strategy returns Nothing, the expense is saved as `Other` with
+`category_source = fallback`. Saving it as `rules` would be wrong, because no
+rule matched.
 
 ## Analytics (#19)
 
@@ -122,7 +120,7 @@ review.
 
 Input rules: `month` must be `YYYY-MM` (otherwise 422) and defaults to the
 current month; `months` is 1–24; `limit` is 1–20. Amounts are computed as `Decimal` with 
-two decimal places and sent as JSON numbers, matching the dashboard's mock data.
+two decimal places and sent as JSON strings (`"12.40"`), like expense amounts.
 
 ## Data (#15)
 
@@ -135,9 +133,9 @@ For the ML evaluation the rows are split 80/20, stratified by category, with a
 fixed random seed. Test rows are never used for training or for choosing rule
 keywords, so the comparison between rules and ML stays fair.
 
-## Later, if time allows
+## Future work
 
-None of this is planned before the Dec 10 feature freeze. The eight main
+Not built. The eight main
 categories stay fixed; anything new goes under one of them, or under Other.
 
 - **Built-in subcategories** under the eight (Food → Groceries, Restaurants;

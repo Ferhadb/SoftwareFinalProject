@@ -131,7 +131,7 @@ along with formal **Acceptance Criteria (Gherkin format: Given / When / Then)**.
 #### US-13: Unified Interactive Dashboard (FR7)
 - **Statement:** As an active user, I want an integrated single-page dashboard containing quick-add inputs, visual charts, budget progress gauges, and recent transactions.
 - **Acceptance Criteria:**
-  - **AC-13.1:** *Given* an authenticated user navigates to `/`, *then* render summary cards, Chart.js pie and trend charts, budget progress bars, and recent expense rows.
+  - **AC-13.1:** *Given* an authenticated user navigates to `/`, *then* render the month summary, a spending split by category, a Chart.js 6-month trend, budget progress bars, alerts and the expense list.
   - **AC-13.2:** *Given* an unauthenticated visitor navigates to `/`, *then* redirect immediately to `/login`.
   - **AC-13.3:** *Given* quick expense submission via the single text box, *then* refresh the table, charts, and budget progress bars without requiring a full browser page reload.
 

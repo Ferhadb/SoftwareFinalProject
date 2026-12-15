@@ -93,7 +93,7 @@ fixture drops and recreates the application's tables for each test.
 
 ## Docs
 
-[Requirements](docs/requirements.md) · [UML](docs/UMLs.md) · [AI and analytics](docs/ai-analytics.md) · [ML results](docs/ml.md) · [Deploy](docs/deploy.md) · [Monitoring and rollback runbook](docs/runbook.md) · [Technical task](docs/TECH_TASK.md)
+[Requirements](docs/requirements.md) · [UML](docs/UMLs.md) · [AI and analytics](docs/ai-analytics.md) · [ML results](docs/ml.md) · [Deploy](docs/deploy.md) · [Risks](docs/risks.md) · [Monitoring and rollback runbook](docs/runbook.md) · [Technical task](docs/TECH_TASK.md)
 
 ## Team
 
@@ -115,18 +115,18 @@ fixture drops and recreates the application's tables for each test.
 | 4 | CI | `.github/workflows/ci.yml` |
 | 5 | Docker | `Dockerfile` |
 | 6 | CD, GHCR | `.github/workflows/cd.yml` |
-| 7 | Render auto-deploy | Render service tracks `main` |
+| 7 | Render deploy | CD deploys to Render after the image is published (see `docs/deploy.md`) |
 | 8 | Monitoring, rollback | `/health`, Render logs, UptimeRobot, rollback demo |
 
 ## Where each lecture appears
 
 | Lecture | Concept | In this project |
 |---|---|---|
-| LC01–02 | SDLC, Agile, Scrum | Sprints and a board on GitHub Projects |
-| LC03 | Planning, risks, collaboration | Task split per member, risk list in `docs/` |
+| LC01–02 | SDLC, Agile, Scrum | Milestones M1 to M4 in `docs/TECH_TASK.md`, one GitHub issue per task |
+| LC03 | Planning, risks, collaboration | Task split per member, risk table in `docs/risks.md` |
 | LC04 | Requirements | User stories in `docs/requirements.md` |
 | LC05 | Architecture, cohesion/coupling | Layered: router, service, repository. One module per owner |
-| LC06 | UML | Class and component diagrams in `docs/` |
+| LC06 | UML | Component, sequence and class diagrams in `docs/UMLs.md` |
 | LC07 | OOP, design patterns | Strategy, Factory, Adapter, Observer, Singleton (below) |
 | LC08 | Monads | `Maybe` in the categorizer pipeline, `Writer` for the audit log |
 | LC09 | Testing/QA | Unit, integration and regression tests in CI; rollback test |
@@ -136,15 +136,36 @@ fixture drops and recreates the application's tables for each test.
 
 ## Design patterns (LC07/LC08)
 
-| Pattern | Used for |
-|---|---|
-| Strategy | Swappable categorizers: rules, ML, LLM |
-| Factory | Builds the configured categorizer |
-| Adapter | Wraps the external LLM provider (`HttpLLMAdapter`) |
-| Observer | Budget exceeded notifies alert handlers |
-| Singleton | App settings |
-| Maybe monad | Categorizer returns a category or nothing, with no crashes |
-| Writer monad | Collects an audit log while processing an expense |
+| Pattern | Used for | Where |
+|---|---|---|
+| Strategy | Swappable categorizers: rules, ML, LLM | [`app/ai/`](app/ai) |
+| Factory | Builds the configured categorizer | [`app/ai/factory.py`](app/ai/factory.py) |
+| Adapter | Wraps the external LLM provider (`HttpLLMAdapter`) | [`app/ai/llm.py`](app/ai/llm.py) |
+| Observer | A new expense notifies the budget alert handler | [`app/core/events.py`](app/core/events.py), [`app/budgets/observers.py`](app/budgets/observers.py) |
+| Singleton | App settings | [`app/core/config.py`](app/core/config.py) |
+| Repository | All SQL lives in one layer | [`app/repositories/`](app/repositories) |
+| Maybe monad | Categorizer returns a category or nothing, with no crashes | [`app/core/monads.py`](app/core/monads.py) |
+| Writer monad | Collects an audit log while processing an expense | [`app/core/monads.py`](app/core/monads.py), [`app/expenses/service.py`](app/expenses/service.py) |
+
+## Architecture
+
+Router, service, repository per feature. The expense service parses and categorizes the text, saves it, then publishes `ExpenseCreated`; the budget observer listens and writes alerts, so expenses never import budget code. Diagrams: [`docs/UMLs.md`](docs/UMLs.md).
+
+```mermaid
+flowchart LR
+  B[Browser dashboard] -->|HTTP + JWT| R[Routers]
+  R --> S[Services]
+  S --> P[Repositories] --> D[(SQLite / PostgreSQL)]
+  S -->|text| C[Categorizer chain: rules, ML, LLM]
+  S -->|ExpenseCreated| E[Event bus] --> O[Budget alert observer] --> P
+```
+
+## CI/CD and monitoring
+
+- **CI** (`.github/workflows/ci.yml`): on every PR and push to `main`, ruff, format check and tests on SQLite, plus the tests on PostgreSQL 16.
+- **CD** (`.github/workflows/cd.yml`): on `main`, checks, then publishes the image to GHCR, then calls the Render deploy hook and smoke-checks `/health`. Render only switches traffic when `/health` passes.
+- **Monitoring:** every request is logged with method, path, status and duration in Render Logs; UptimeRobot pings `/health` every 5 minutes and emails the team.
+- **Rollback:** Render, Events, previous deploy, Rollback. Two drills and their timings are in [`docs/runbook.md`](docs/runbook.md); known risks are in [`docs/risks.md`](docs/risks.md).
 
 ## Branching rules
 
