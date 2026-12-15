@@ -19,8 +19,8 @@ const SpendSmartAuth = (() => {
       const user = await SpendSmartApi.getMe();
       navArea.innerHTML = userArea(user.email || "user@spendsmart.local");
     } catch (e) {
-      // If error occurs, keep token in dev mode
-      navArea.innerHTML = userArea("demo@spendsmart.local");
+      // 401 already redirected to /login; any other error leaves the nav empty
+      console.error(e);
     }
   }
 
