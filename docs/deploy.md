@@ -30,7 +30,9 @@ If the secret is missing, the workflow skips the hook and smoke check with a mes
 | `APP_ENV` | `prod` | The app refuses to start in prod without a real `JWT_SECRET` |
 | `JWT_SECRET` | random string | The Blueprint generates it. Never commit it |
 | `DATABASE_URL` | Render Postgres connection string | `postgres://` is rewritten to the psycopg driver automatically |
-| `CATEGORIZER` | `rules` (or `chain`) | `chain` also needs `LLM_API_KEY` |
+| `CATEGORIZER` | `rules` (or `chain`) | `chain` runs rules → ML → LLM; without `LLM_API_KEY` the LLM step is skipped |
+| `LLM_API_KEY` | Gemini API key (Google AI Studio) | Only for `llm` / `chain`. Set it in the Render dashboard, never in `render.yaml` or the repo |
+| `LLM_MODEL` | optional | Default `gemini-3.5-flash-lite`. `LLM_BASE_URL` and `LLM_TIMEOUT_SECONDS` (default 3) can be changed the same way |
 | `LOG_LEVEL` | `INFO` | |
 
 ## Verify

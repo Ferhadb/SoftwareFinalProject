@@ -10,6 +10,7 @@ from app.ai import factory
 from app.ai.factory import ChainCategorizer, warm_up
 from app.ai.rules import RulesCategorizer
 from app.core.monads import Maybe
+from app.models import Category
 
 
 class Strategy:
@@ -80,6 +81,18 @@ def test_categorizer_that_cannot_be_built_is_logged_not_raised(monkeypatch, capl
     with caplog.at_level(logging.WARNING, logger="app.ai.factory"):
         assert factory.warm_up_in_background() is None
     assert "could not be built" in caplog.text
+
+
+def test_warming_up_the_real_chain_never_calls_the_llm(llm_requests):
+    from app.ai.factory import build_categorizer
+    from app.ai.ml import MLCategorizer
+
+    chain = build_categorizer("chain")
+    chain.strategies[1] = MLCategorizer(
+        [("Bravo", Category.FOOD), ("Bolt", Category.TRANSPORT)]
+    )
+    assert warm_up(chain) == ["ml"]
+    assert llm_requests == []
 
 
 def test_app_startup_starts_the_warm_up(tmp_path, monkeypatch):

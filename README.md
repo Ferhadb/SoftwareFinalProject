@@ -13,7 +13,7 @@ Built for UE606 Software Engineering (UFAZ). Stack: **Python 3.12, FastAPI, uv, 
 ## Features
 
 - Type `Uber 12.40` and get the amount, merchant and category filled in.
-- Categorizers: keyword rules, an ML model (TF-IDF + logistic regression), or a chain of both. Set with `CATEGORIZER` (`rules`, `ml`, `chain`). You can always correct a category by hand.
+- Categorizers: keyword rules, an ML model (TF-IDF + logistic regression), an LLM (Gemini), or a chain of all three. Set with `CATEGORIZER` (`rules`, `ml`, `llm`, `chain`); the LLM needs `LLM_API_KEY`. The chain is right on 85.9% of the seed expenses ([docs/ml.md](docs/ml.md)). You can always correct a category by hand.
 - Monthly budget per category, with a status of `ok`, `warning` (80%) or `exceeded` (100%) and one alert per level per month.
 - Dashboard with the month total, split by category, a 6 month trend, budgets and alerts.
 - Every query is scoped to the signed-in user.
@@ -47,7 +47,7 @@ All routes except `/health` and `/auth/*` need `Authorization: Bearer <token>` f
 ```
 app/
   auth/ expenses/ budgets/ analytics/   router -> service -> repository per feature
-  ai/            categorizers (rules, ml) and the factory
+  ai/            categorizers (rules, ml, llm) and the factory
   core/          settings, DB, monads, event bus, logging
   repositories/  data access, every query scoped by user
   web/           dashboard and login pages
@@ -138,9 +138,9 @@ fixture drops and recreates the application's tables for each test.
 
 | Pattern | Used for |
 |---|---|
-| Strategy | Swappable categorizers: rules, ML (LLM planned) |
+| Strategy | Swappable categorizers: rules, ML, LLM |
 | Factory | Builds the configured categorizer |
-| Adapter | Wraps the external LLM provider (planned) |
+| Adapter | Wraps the external LLM provider (`HttpLLMAdapter`) |
 | Observer | Budget exceeded notifies alert handlers |
 | Singleton | App settings |
 | Maybe monad | Categorizer returns a category or nothing, with no crashes |

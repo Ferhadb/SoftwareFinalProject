@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 from app.ai.base import CategorizerStrategy
+from app.ai.llm import HttpLLMAdapter, LLMCategorizer
 from app.ai.ml import MLCategorizer
 from app.ai.rules import RulesCategorizer
 from app.core.config import get_settings
@@ -54,19 +55,17 @@ def categorize_with_source(
     )
 
 
-def _not_ready(kind: str) -> Callable[[], CategorizerStrategy]:
-    def build() -> CategorizerStrategy:
-        raise NotImplementedError(f"the '{kind}' categorizer is not implemented yet")
-
-    return build
+def _llm() -> LLMCategorizer:
+    return LLMCategorizer(HttpLLMAdapter.from_settings(get_settings()))
 
 
-# LLM is added in #18.
 _BUILDERS: dict[str, Callable[[], CategorizerStrategy]] = {
     "rules": RulesCategorizer,
     "ml": MLCategorizer,
-    "chain": lambda: ChainCategorizer([RulesCategorizer(), MLCategorizer()]),
-    "llm": _not_ready("llm"),
+    "llm": _llm,
+    # Cheapest first: rules are instant, ML takes a millisecond, the LLM a
+    # network call. Each only sees what the ones before it could not decide.
+    "chain": lambda: ChainCategorizer([RulesCategorizer(), MLCategorizer(), _llm()]),
 }
 
 

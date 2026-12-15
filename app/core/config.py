@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     categorizer: str = "rules"  # rules | ml | llm | chain
     llm_api_key: str | None = None
+    # Any OpenAI-compatible chat API; Gemini by default (#18).
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_timeout_seconds: float = 3.0
     log_level: str = "INFO"
 
     @model_validator(mode="after")

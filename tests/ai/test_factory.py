@@ -1,11 +1,11 @@
-from types import SimpleNamespace
-
 import pytest
 
 from app.ai import factory
 from app.ai.factory import ChainCategorizer, build_categorizer, get_categorizer
+from app.ai.llm import LLMCategorizer
 from app.ai.ml import MLCategorizer
 from app.ai.rules import RulesCategorizer
+from app.core.config import Settings
 from app.core.monads import Maybe
 from app.models import Category
 
@@ -29,10 +29,14 @@ def test_build_ml():
     assert isinstance(build_categorizer("ml"), MLCategorizer)
 
 
-def test_build_chain_is_rules_then_ml():
+def test_build_chain_is_rules_then_ml_then_llm():
     chain = build_categorizer("chain")
     assert isinstance(chain, ChainCategorizer)
-    assert [type(s) for s in chain.strategies] == [RulesCategorizer, MLCategorizer]
+    assert [type(s) for s in chain.strategies] == [
+        RulesCategorizer,
+        MLCategorizer,
+        LLMCategorizer,
+    ]
 
 
 def test_unknown_kind_raises():
@@ -40,9 +44,18 @@ def test_unknown_kind_raises():
         build_categorizer("magic")
 
 
-def test_llm_not_ready_yet():
-    with pytest.raises(NotImplementedError):
-        build_categorizer("llm")
+def test_build_llm():
+    assert isinstance(build_categorizer("llm"), LLMCategorizer)
+
+
+def test_llm_without_a_key_gives_nothing_and_makes_no_request(
+    monkeypatch, llm_requests
+):
+    monkeypatch.setattr(
+        factory, "get_settings", lambda: Settings(_env_file=None, llm_api_key=None)
+    )
+    assert build_categorizer("llm").categorize("Karting").is_nothing()
+    assert llm_requests == []
 
 
 def test_chain_falls_back_to_ml_when_rules_miss():
@@ -81,7 +94,9 @@ def test_chain_returns_nothing_when_all_fail():
 
 def test_get_categorizer_uses_settings(monkeypatch):
     monkeypatch.setattr(
-        factory, "get_settings", lambda: SimpleNamespace(categorizer="chain")
+        factory,
+        "get_settings",
+        lambda: Settings(_env_file=None, categorizer="chain"),
     )
     assert isinstance(get_categorizer(), ChainCategorizer)
 

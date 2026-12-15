@@ -1,15 +1,18 @@
 # ML categorizer: evaluation
 
 How well `MLCategorizer` (`app/ai/ml.py`, issue #17) does, why the settings are
-what they are, and what the extra public training data (#67) changed. All
-numbers come from:
+what they are, what the extra public training data (#67) changed, and what the
+LLM step (#18) adds to the chain. All numbers come from:
 
 ```bash
 uv run python -m scripts.evaluate_ml            # about five minutes
 uv run python -m scripts.evaluate_ml --unknown  # also lists local rows with no known word
+uv run python -m scripts.evaluate_llm           # needs LLM_API_KEY, 417 calls to Gemini
 ```
 
-The script uses a fixed random seed, so it prints the same numbers every run.
+`evaluate_ml` uses a fixed random seed, so it prints the same numbers every
+run. `evaluate_llm` caches Gemini's answers, so a second run prints the same
+numbers; fresh calls can differ by a few rows.
 
 ## Summary
 
@@ -21,9 +24,13 @@ The script uses a fixed random seed, so it prints the same numbers every run.
   the next strategy in the chain.
 - Plain accuracy (always taking its best guess): **62.6%** on unseen local
   merchants (57.6% before the public data), **57.9%** on unseen US merchants.
-- The TECH_TASK aim of 85% plain accuracy is not reached. Half of the local rows
-  are shop names that say nothing about their category; that needs more local
-  examples or world knowledge (the LLM, #18), not a better model.
+- The TECH_TASK aim of 85% plain accuracy is not reached by ML alone. Half of
+  the local rows are shop names that say nothing about their category; that
+  needs more local examples or world knowledge, not a better model.
+- With the LLM as the third step, the full chain rules → ML → LLM → Other is
+  right on **85.9%** of local rows (54.0% without it). The LLM is asked only
+  about the 188 rows that rules and ML leave open; see
+  [With the LLM step](#with-the-llm-step-18).
 
 ## The model
 
@@ -230,6 +237,63 @@ knowledge of merchants.
 The first ML expense after a restart waits for training; training the model at
 startup is a follow-up.
 
+## With the LLM step (#18)
+
+`scripts/evaluate_llm.py` asks Gemini (`gemini-3.5-flash-lite`, 3 s timeout)
+about all 417 local rows, then runs the chain with ML cross-validated by
+merchant, as above. The LLM is not trained on our rows, so it needs no split.
+Run on 15 December 2026 on the free tier (15 requests a minute, 500 a day).
+
+| Categorizer | Answers | Right when it answers | Accuracy on all rows |
+|---|---|---|---|
+| Rules | 28.5% | 93.3% | – |
+| ML | 43.2% | 87.8% | – |
+| LLM alone | 95.7% | 89.7% | 85.9% |
+| Chain: rules → ML → Other | 100% | 54.0% | 54.0% |
+| **Chain: rules → ML → LLM → Other** | **100%** | **85.9%** | **85.9%** |
+
+In the full chain, rules decide 119 rows, ML 110, the LLM 183 (84.7% right)
+and the fallback 5. Macro-F1 of the full chain is 85.8%. The LLM is a little
+less accurate in the chain than alone (84.7% against 89.7%) because it gets the
+hardest rows: the local names that neither rules nor ML could place.
+
+The chain is as accurate as the LLM alone but sends only 45% of the rows (188) to
+Google. Rules and ML answer the rest in about a millisecond, at no cost and
+without the text leaving the server.
+
+### Confusion matrix (local rows, full chain)
+
+| true \ predicted | Food | Transport | Subscriptions | Shopping | Bills | Health | Entertainment | Other |
+|---|---|---|---|---|---|---|---|---|
+| **Food** | 107 | 0 | 1 | 9 | 1 | 0 | 0 | 3 |
+| **Transport** | 1 | 35 | 0 | 1 | 0 | 0 | 0 | 3 |
+| **Subscriptions** | 0 | 0 | 35 | 2 | 0 | 0 | 2 | 1 |
+| **Shopping** | 10 | 0 | 0 | 42 | 0 | 2 | 1 | 1 |
+| **Bills** | 0 | 0 | 0 | 0 | 35 | 0 | 0 | 5 |
+| **Health** | 0 | 0 | 1 | 0 | 0 | 39 | 0 | 0 |
+| **Entertainment** | 1 | 0 | 2 | 0 | 0 | 0 | 37 | 0 |
+| **Other** | 2 | 3 | 0 | 3 | 2 | 2 | 0 | 28 |
+
+Every category is now at 70% or more. Food and Shopping are still the main
+confusion (19 rows, down from 31): a supermarket sells both, and the seed data
+does not always label them the same way. Other is the weakest (28 of 40),
+because it is a mix of hotels, haircuts, fees and gifts with no common words.
+
+### Latency and failures
+
+| | Value |
+|---|---|
+| Median latency | 0.79 s |
+| 90th percentile latency | 1.76 s |
+| Timed out (3 s) | 17 of 417 (4.1%) |
+| HTTP errors | 1 (503) |
+| Replies that were not a category | 0 |
+
+A failed call gives Nothing, so the expense is saved as Other and the user can
+correct it. Failures are not cached, so the same description is tried again
+next time. A longer timeout would save a few rows but make the slowest
+expenses wait longer; 3 s stays.
+
 ## Limits of this evaluation
 
 - The merchant key is a heuristic: `MC DONALDS` and `MCDONALDS` still count as
@@ -238,3 +302,12 @@ startup is a follow-up.
 - The US rows are synthetic: merchant lists and statement templates with random
   numbers. Real US statements would score differently.
 - 417 local rows is small: treat differences under about 2 points as noise.
+  The chain's 85.9% has a 95% interval of about ±3.3 points, so it is at the
+  85% aim, not safely above it.
+- The prompt's category guide (gyms are Health, hotels are Other) was written
+  with the seed data's labels in view, like the rules' keywords, so the LLM's
+  score on these rows is somewhat optimistic. It was not tuned against
+  Gemini's answers: this is the first and only run.
+- The free tier allows 500 requests a day for the whole app. The cache (1,000
+  descriptions) and the rules and ML steps in front keep real use well under
+  that, but a busy day could hit it, and then new descriptions go to Other.
