@@ -1,8 +1,25 @@
 # SpendSmart
 
+[![CI](https://github.com/Ferhadb/SoftwareFinalProject/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferhadb/SoftwareFinalProject/actions/workflows/ci.yml)
+
 Expense tracker with AI categorization, budgets and analytics. Type `Uber 12.40`, get a category, a budget warning and a dashboard.
 
 Built for UE606 Software Engineering (UFAZ). Stack: **Python 3.12, FastAPI, uv, pytest, Docker, GitHub Actions, GHCR, Render**.
+
+## Video
+
+**Presentation video:** VIDEO_LINK_HERE
+
+| Segment | Timestamp |
+|---|---|
+| Introduction and pipeline | 00:00 |
+| PW#1–2 Repo and app | 00:00 |
+| PW#2, 5 App and Docker | 00:00 |
+| PW#3 Tests | 00:00 |
+| Design patterns | 00:00 |
+| PW#4–7 Commit to production | 00:00 |
+| PW#8 Failure and recovery | 00:00 |
+| Wrap-up | 00:00 |
 
 **Live demo:** https://spendsmart-ls03.onrender.com (API docs at `/docs`, health at `/health`). The free Render instance may take a few seconds to wake up.
 
@@ -95,15 +112,17 @@ fixture drops and recreates the application's tables for each test.
 
 [Requirements](docs/requirements.md) · [UML](docs/UMLs.md) · [AI and analytics](docs/ai-analytics.md) · [ML results](docs/ml.md) · [Deploy](docs/deploy.md) · [Risks](docs/risks.md) · [Monitoring and rollback runbook](docs/runbook.md) · [Technical task](docs/TECH_TASK.md)
 
-## Team
+## Team and contributions
 
-| Member | Area |
+| Member | What they built |
 |---|---|
-| Farhad | Skeleton, DB/Repository layer, Render deploy, monitoring, rollback |
-| Hakim | CI, Dockerfile, CD to GHCR, docker-compose |
-| Huseyn | Auth, expenses, budgets, budget alerts |
-| Maryam | AI categorizer, analytics, seed data |
-| Sabuhi | Dashboard UI, tests, docs |
+| Farhad | App skeleton and `/health`, settings (Singleton), DB, models and repository layer, core utils (monads, event bus, logging), Render deploy, monitoring and rollback runbook, PostgreSQL CI, dashboard on the real API |
+| Hakim | CI workflow, Dockerfile, docker-compose with PostgreSQL, CD to GHCR, Makefile |
+| Huseyn | Auth (register, login, JWT), expenses CRUD and text parser, budgets and status, budget alerts (Observer) |
+| Maryam | Seed dataset, rules, ML and LLM categorizers with the factory (Strategy, Factory, Adapter), analytics endpoints |
+| Sabuhi | Dashboard UI, requirements and user stories, UML diagrams, README, end-to-end and health tests |
+
+Every task was a GitHub issue, a branch and a reviewed pull request; the commit history shows each member's work.
 
 ## Where each PW appears
 
@@ -160,10 +179,24 @@ flowchart LR
   S -->|ExpenseCreated| E[Event bus] --> O[Budget alert observer] --> P
 ```
 
-## CI/CD and monitoring
+## Pipeline: commit to production
 
-- **CI** (`.github/workflows/ci.yml`): on every PR and push to `main`, ruff, format check and tests on SQLite, plus the tests on PostgreSQL 16.
-- **CD** (`.github/workflows/cd.yml`): on `main`, checks, then publishes the image to GHCR, then calls the Render deploy hook and smoke-checks `/health`. Render only switches traffic when `/health` passes.
+```mermaid
+flowchart LR
+  A[Branch + commit] --> B[Pull request]
+  B --> C{CI: ruff, format,<br/>tests on SQLite + PostgreSQL}
+  C -- fails --> B
+  C -- passes + 1 review --> D[Merge to main]
+  D --> E[CD: checks, build image,<br/>push to GHCR]
+  E --> F[Render deploy hook]
+  F --> G{Health check<br/>/health}
+  G -- fails --> H[Old version keeps serving]
+  G -- passes --> I[Live on Render]
+  I --> J[UptimeRobot pings /health every 5 min]
+```
+
+- **CI** (`.github/workflows/ci.yml`): on every PR and push to `main`: ruff, format check and tests on SQLite, plus the tests on PostgreSQL 16. Both jobs are required checks, so a failing PR cannot be merged.
+- **CD** (`.github/workflows/cd.yml`): on `main`, runs the checks, publishes the image to GHCR, then calls the Render deploy hook and smoke-checks `/health`. Render only switches traffic when `/health` passes.
 - **Monitoring:** every request is logged with method, path, status and duration in Render Logs; UptimeRobot pings `/health` every 5 minutes and emails the team.
 - **Rollback:** Render, Events, previous deploy, Rollback. Two drills and their timings are in [`docs/runbook.md`](docs/runbook.md); known risks are in [`docs/risks.md`](docs/risks.md).
 
