@@ -113,7 +113,8 @@
     const password = document.getElementById("login-password").value;
     try {
       await SpendSmartAuth.login(email, password);
-      window.location.href = "/";
+      SpendSmartUI.okydoky(document.getElementById("btn-login"));
+      setTimeout(() => { window.location.href = "/"; }, 650);
     } catch (err) {
       showError(alertEl, err.message || "Sign in failed");
     }
@@ -128,7 +129,8 @@
     try {
       await SpendSmartAuth.register(email, password);
       await SpendSmartAuth.login(email, password);
-      window.location.href = "/";
+      SpendSmartUI.okydoky(document.getElementById("btn-register"));
+      setTimeout(() => { window.location.href = "/"; }, 650);
     } catch (err) {
       showError(alertEl, err.message || "Could not create the account");
     }
