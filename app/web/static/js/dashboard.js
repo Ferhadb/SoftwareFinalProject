@@ -73,9 +73,14 @@ const Dashboard = (() => {
     errorEl.classList.add("hidden");
     btn.disabled = true;
     try {
-      await SpendSmartApi.addExpenseFromText(text);
+      const created = await SpendSmartApi.addExpenseFromText(text);
       input.value = "";
+      SpendSmartUI.okydoky(btn);
       await refreshAll();
+      const line = created && document.querySelector(`.item[data-id="${Number(created.id)}"]`);
+      if (!SpendSmartUI.markNew(line)) {
+        SpendSmartUI.toast(created ? `added to ${created.category}` : "expense added");
+      }
     } catch (err) {
       errorEl.innerText = err.message || "Could not add the expense";
       errorEl.classList.remove("hidden");
@@ -111,7 +116,7 @@ const Dashboard = (() => {
       list.innerHTML = expenses
         .map(
           (x) => `
-        <li class="item">
+        <li class="item" data-id="${Number(x.id)}">
           <span class="item-date">${escapeHtml(shortDate(x.occurred_on))}</span>
           <span class="item-desc" title="${escapeHtml(x.description)}">${escapeHtml(x.description)}</span>
           <span class="item-amt num">${Number(x.amount || 0).toFixed(2)}</span>
@@ -134,12 +139,20 @@ const Dashboard = (() => {
 
   async function handleDeleteExpense(id) {
     const x = expensesById.get(id);
-    if (!confirm(`Delete "${x ? x.description : "this expense"}"?`)) return;
+    const name = x ? x.description : "this expense";
+    const ok = await SpendSmartUI.confirm({
+      title: "Delete expense",
+      body: `"${name}" will be removed from ${monthName(selectedMonth)}.`,
+      confirmText: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await SpendSmartApi.deleteExpense(id);
       await refreshAll();
+      SpendSmartUI.toast(`Deleted "${name}"`, { okydoky: false });
     } catch (err) {
-      alert(err.message || "Could not delete the expense");
+      SpendSmartUI.error(err.message || "Could not delete the expense");
     }
   }
 
@@ -166,8 +179,9 @@ const Dashboard = (() => {
       await SpendSmartApi.updateExpense(id, { category });
       closeEditExpenseModal();
       await refreshAll();
+      SpendSmartUI.toast(`moved to ${category}`);
     } catch (err) {
-      alert(err.message || "Could not change the category");
+      SpendSmartUI.error(err.message || "Could not change the category");
     }
   }
 
@@ -220,8 +234,9 @@ const Dashboard = (() => {
       await SpendSmartApi.setBudget(category, limit);
       closeBudgetModal();
       await refreshAll();
+      SpendSmartUI.toast(`${category} budget set to ${fmt(limit)}`);
     } catch (err) {
-      alert(err.message || "Could not save the budget");
+      SpendSmartUI.error(err.message || "Could not save the budget");
     }
   }
 
@@ -311,7 +326,8 @@ const Dashboard = (() => {
             borderColor: accent,
             borderWidth: 2,
             tension: 0.35,
-            fill: false,
+            fill: true,
+            backgroundColor: (c) => moonlight(c.chart, accent),
             pointRadius: trendData.map((t) => (t.month === selectedMonth ? 4 : 0)),
             pointHoverRadius: 4,
             pointBackgroundColor: accent,
@@ -330,16 +346,26 @@ const Dashboard = (() => {
           },
         },
         scales: {
-          x: { grid: { display: false }, border: { display: false }, ticks: { color: muted, font: { family: "IBM Plex Mono", size: 12 } } },
+          x: { grid: { display: false }, border: { display: false }, ticks: { color: muted, font: { family: "Geist Mono", size: 12 } } },
           y: {
             beginAtZero: true,
             grid: { color: line },
             border: { display: false },
-            ticks: { color: muted, maxTicksLimit: 5, font: { family: "IBM Plex Mono", size: 12 }, callback: (val) => `$${val}` },
+            ticks: { color: muted, maxTicksLimit: 5, font: { family: "Geist Mono", size: 12 }, callback: (val) => `$${val}` },
           },
         },
       },
     });
+  }
+
+  // A soft fill under the trend line that fades into the card
+  function moonlight(chart, color) {
+    const { ctx, chartArea } = chart;
+    if (!chartArea || !/^#[0-9a-f]{6}$/i.test(color)) return "transparent";
+    const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+    g.addColorStop(0, `${color}40`);
+    g.addColorStop(1, `${color}00`);
+    return g;
   }
 
   function escapeHtml(str) {
