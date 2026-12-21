@@ -52,49 +52,52 @@ const SpendSmartUI = (() => {
     tag.className = "oky-tag";
     tag.setAttribute("aria-hidden", "true");
     tag.textContent = "Okydoky";
-    el.appendChild(tag);
+    // Sits next to the category, so it never covers the edit and delete buttons
+    (el.querySelector(".item-cat") || el).appendChild(tag);
     setTimeout(() => tag.remove(), 3300);
     return true;
   }
 
-  // --- Confirm dialog, styled like the other modals. Resolves true or false ---
+  // --- Confirm dialog: a native <dialog> opened with showModal(), so the page
+  //     behind it is inert, focus stays inside and Escape cancels. Resolves true or false ---
+  let openDialog = null;
+
   function confirmDialog({ title, body = "", confirmText = "Confirm", danger = false }) {
-    return new Promise((resolve) => {
-      const wrap = document.createElement("div");
-      wrap.className = "modal";
-      wrap.setAttribute("role", "alertdialog");
-      wrap.setAttribute("aria-modal", "true");
-      wrap.innerHTML = `
+    if (openDialog) return openDialog; // never stack a second dialog on top
+    openDialog = new Promise((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "confirm";
+      dlg.setAttribute("aria-labelledby", "confirm-title");
+      dlg.setAttribute("aria-describedby", "confirm-text");
+      dlg.innerHTML = `
         <div class="modal-content">
           <div class="modal-head"><h3 class="modal-title" id="confirm-title">${escapeHtml(title)}</h3></div>
-          <div class="modal-body"><p class="confirm-text">${escapeHtml(body)}</p></div>
+          <div class="modal-body"><p class="confirm-text" id="confirm-text">${escapeHtml(body)}</p></div>
           <div class="modal-foot">
-            <button type="button" class="btn btn-secondary" data-answer="no">Cancel</button>
+            <button type="button" class="btn btn-secondary" data-answer="no" autofocus>Cancel</button>
             <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"}" data-answer="yes">${escapeHtml(confirmText)}</button>
           </div>
         </div>`;
-      wrap.setAttribute("aria-labelledby", "confirm-title");
       const previous = document.activeElement;
+      let answer = false;
 
-      function close(answer) {
-        document.removeEventListener("keydown", onKey, true);
-        wrap.remove();
+      dlg.addEventListener("click", (e) => {
+        if (e.target === dlg) return dlg.close(); // click on the backdrop
+        const b = e.target.closest("[data-answer]");
+        if (b) { answer = b.dataset.answer === "yes"; dlg.close(); }
+      });
+      dlg.addEventListener("cancel", () => { answer = false; }); // Escape
+      dlg.addEventListener("close", () => {
+        dlg.remove();
+        openDialog = null;
         if (previous && previous.focus) previous.focus();
         resolve(answer);
-      }
-      function onKey(e) {
-        if (e.key === "Escape") { e.stopPropagation(); close(false); }
-      }
-
-      wrap.addEventListener("click", (e) => {
-        if (e.target === wrap) return close(false);
-        const b = e.target.closest("[data-answer]");
-        if (b) close(b.dataset.answer === "yes");
       });
-      document.addEventListener("keydown", onKey, true);
-      document.body.appendChild(wrap);
-      wrap.querySelector('[data-answer="no"]').focus();
+
+      document.body.appendChild(dlg);
+      dlg.showModal();
     });
+    return openDialog;
   }
 
   function rand(min, max) { return min + Math.random() * (max - min); }

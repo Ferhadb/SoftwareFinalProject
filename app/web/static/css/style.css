@@ -90,9 +90,7 @@ body {
 .topbar {
   height: 56px;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -218,9 +216,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .month-meta span:not(.sep) { color: var(--text); }
 
 .card {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  backdrop-filter: blur(20px) saturate(1.2);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   box-shadow: var(--shadow);
@@ -442,10 +438,10 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   50% { transform: translate(6%, 4%) rotate(18deg); }
   100% { transform: translate(12%, -6%) rotate(36deg); }
 }
-.backdrop span { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(80px); will-change: transform; }
-.backdrop span:nth-child(1) { background: var(--glow-1); top: -28vmax; left: -14vmax; animation: glow-a 16s ease-in-out infinite alternate; }
-.backdrop span:nth-child(2) { background: var(--glow-2); top: -22vmax; right: -24vmax; animation: glow-b 19s ease-in-out infinite alternate; }
-.backdrop span:nth-child(3) { background: var(--glow-3); bottom: -34vmax; left: 20vw; animation: glow-c 23s ease-in-out -8s infinite alternate; }
+.backdrop span { position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--glow), transparent); will-change: transform; }
+.backdrop span:nth-child(1) { --glow: var(--glow-1); top: -38vmax; left: -24vmax; animation: glow-a 16s ease-in-out infinite alternate; }
+.backdrop span:nth-child(2) { --glow: var(--glow-2); top: -32vmax; right: -34vmax; animation: glow-b 19s ease-in-out infinite alternate; }
+.backdrop span:nth-child(3) { --glow: var(--glow-3); bottom: -44vmax; left: 10vw; animation: glow-c 23s ease-in-out -8s infinite alternate; }
 @keyframes glow-a { to { transform: translate(22vmax, 14vmax) scale(1.15); } }
 @keyframes glow-b { to { transform: translate(-24vmax, 18vmax) scale(0.9); } }
 @keyframes glow-c { to { transform: translate(-18vmax, -16vmax) scale(1.1); } }
@@ -473,9 +469,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .item.is-new { animation: new-line 1600ms var(--ease); border-radius: 8px; }
 @keyframes new-line { 0%, 30% { background: var(--accent-soft); } 100% { background: transparent; } }
 .oky-tag {
-  grid-area: actions; justify-self: end;
-  font-family: var(--font); font-size: 11px; font-weight: 500; line-height: 18px;
-  padding: 0 8px; border-radius: 999px;
+  flex: none; align-self: center;
+  font-family: var(--font); font-size: 11px; font-weight: 500; line-height: 16px;
+  padding: 0 7px; border-radius: 999px;
   color: var(--accent); background: var(--accent-soft);
   animation: tag 3200ms var(--ease) forwards;
   pointer-events: none;
@@ -492,12 +488,14 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   display: flex; align-items: center; gap: 10px;
   padding: 10px 16px 10px 10px;
   background: var(--btn-bg); color: var(--btn-text);
-  border-radius: 999px;
+  border-radius: 19px;
   box-shadow: var(--shadow-float);
   font-size: 13px; line-height: 18px;
+  max-width: 100%;
   animation: rise 260ms var(--ease) both;
   pointer-events: auto;
 }
+.toast > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .toast b { font-weight: 600; }
 .toast .seal {
   flex: none; width: 20px; height: 20px; border-radius: 50%;
@@ -508,9 +506,23 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toast.leaving { animation: toast-out 220ms var(--ease) forwards; }
 @keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
 
-.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger { background: var(--danger); color: var(--on-accent); }
 .btn-danger:hover { opacity: 0.9; }
 .confirm-text { color: var(--text-2); font-size: 13px; padding-bottom: 16px; }
+.modal-title, .modal-body, .confirm-text, #edit-expense-desc { min-width: 0; overflow-wrap: anywhere; }
+
+/* Confirm dialog: a native <dialog> opened with showModal(), so focus stays inside */
+dialog.confirm {
+  margin: auto; padding: 0; border: 0; background: transparent; color: var(--text);
+  width: min(400px, calc(100vw - 32px)); max-width: none; overflow: visible;
+}
+dialog.confirm .modal-content { max-width: none; }
+dialog.confirm::backdrop {
+  background: rgba(10, 10, 14, 0.35);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: fade 160ms var(--ease);
+}
 
 /* Easter egg: petals on the wind */
 .petal {
@@ -527,6 +539,16 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   50% { transform: translate(calc(var(--sway) * -0.6), 56vh) rotate(200deg); }
   75% { transform: translate(var(--sway), 82vh) rotate(290deg); }
   100% { transform: translate(var(--drift), 112vh) rotate(380deg); }
+}
+
+/* Touch devices and small screens: more solid surfaces and a slower background */
+@media (hover: none), (max-width: 640px) {
+  .card { background: color-mix(in srgb, var(--surface) 95%, transparent); }
+  .topbar { background: color-mix(in srgb, var(--bg) 94%, transparent); }
+  .backdrop::before { animation-duration: 44s; }
+  .backdrop span:nth-child(1) { animation-duration: 32s; }
+  .backdrop span:nth-child(2) { animation-duration: 38s; }
+  .backdrop span:nth-child(3) { animation-duration: 46s; }
 }
 
 /* Responsive */
