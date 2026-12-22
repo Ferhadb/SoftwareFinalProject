@@ -13,13 +13,13 @@ Built for UE606 Software Engineering (UFAZ). Stack: **Python 3.12, FastAPI, uv, 
 | Segment | Timestamp |
 |---|---|
 | Introduction and pipeline | 00:00 |
-| PW#1–2 Repo and app | 00:58 |
-| PW#2, 5 App and Docker | 02:09 |
-| PW#3 Tests | 03:31 |
-| Design patterns | 04:27 |
-| PW#4–7 Commit to production | 06:02 |
-| PW#8 Failure and recovery | 08:43 |
-| Wrap-up | 12:16 |
+| PW#1–2 Repo and app | 02:23 |
+| PW#2, 5 App and Docker | 03:27 |
+| PW#3 Tests | 04:35 |
+| Design patterns | 05:31 |
+| PW#4–7 Commit to production | 07:55 |
+| PW#8 Failure and recovery | 09:53 |
+| Wrap-up | 12:17 |
 
 **Live demo:** https://spendsmart-ls03.onrender.com (API docs at `/docs`, health at `/health`). The free Render instance may take a few seconds to wake up.
 
